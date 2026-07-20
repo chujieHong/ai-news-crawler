@@ -1,0 +1,17 @@
+{
+  "mcpServers": {
+    "browser": {
+      "command": "cmd",
+      "args": [
+        "/c",
+        "npx",
+        "-y",
+        "@playwright/mcp",
+        "--browser",
+        "msedge",
+        "--allowed-hosts",
+        "*"
+      ]
+    }
+  }
+}
