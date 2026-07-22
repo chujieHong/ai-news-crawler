@@ -1,0 +1,33 @@
+# === Core ===
+httpx>=0.28.0
+beautifulsoup4>=4.12.0
+lxml>=5.1.0
+trafilatura>=1.8.0
+feedparser>=6.0.0
+
+# === AI/LLM ===
+openai>=2.46.0
+
+# === Scheduling ===
+apscheduler>=3.10.0
+
+# === CLI ===
+click>=8.1.0
+rich>=13.7.0
+
+# === Config ===
+pyyaml>=6.0
+python-dotenv>=1.0.0
+
+# === Storage ===
+pydantic>=2.13.0
+
+# === API (for future frontend) ===
+fastapi>=0.115.0
+uvicorn>=0.30.0
+
+# === Notifications (optional, install only if needed) ===
+# python-telegram-bot>=21.0
+
+# === Deduplication (optional) ===
+# datasketch>=1.6.0

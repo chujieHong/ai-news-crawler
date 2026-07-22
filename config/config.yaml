@@ -1,0 +1,72 @@
+# ============================================
+# AI 资讯爬虫 — 主配置
+# ============================================
+
+app:
+  name: "AI News Monitor"
+  data_dir: "./data"
+  log_level: "INFO"
+
+# ---------- 爬虫行为 ----------
+crawler:
+  request_delay: 2.0            # 请求间隔（秒）
+  user_agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36"
+  timeout: 30                   # 请求超时（秒）
+  max_retries: 3                # 最大重试次数
+  retry_backoff: 5.0            # 指数退避基数
+  dynamic_fallback: true        # 静态抓取失败时自动降级到 Playwright
+
+# ---------- 用户兴趣定义 ----------
+# LLM 会基于这些主题判断文章是否相关
+interests:
+  topics:
+    - "大模型技术进展"          # LLM 模型、训练方法、论文
+    - "AI Agent 开发"           # Agent 框架、工具链、应用
+    - "AI 编程工具"             # Cursor、Copilot、CodeGeex 等
+    - "AI 行业投融资"           # 融资、收购、IPO、估值变化
+    - "AI 芯片与算力"           # NVIDIA、AMD、华为昇腾等
+    - "开源 AI 项目"            # 值得关注的开源项目
+    - "AI 安全与对齐"           # AI safety, alignment, 监管政策
+    - "中国 AI 产业动态"        # 国内 AI 公司、产品、政策
+
+  # 关键词白名单（正则匹配，任一匹配则通过预筛）
+  keywords_include:
+    - "GPT-?4|o1|Claude|Gemini|Llama|Qwen|Doubao|DeepSeek|Mistral"
+    - "AI Agent|RAG|multimodal|fine.?tun(ing|ed)|RLHF|SFT|MoE"
+    - "NVIDIA|H100|B200|GB200|HBM|CUDA|ROCm|Ascend"
+    - "transformer|diffusion|VLM|LLM|VLA|world model"
+    - "融资|收购|IPO|估值|亿元|美元"
+
+  # 关键词黑名单（匹配则跳过）
+  keywords_exclude:
+    - "招聘|内推|抽奖|广告|推广|兼职"
+
+# ---------- LLM 提供商配置 ----------
+# 环境变量占位符 ${VAR_NAME} 会从 .env 文件或系统环境变量读取
+llm:
+  provider_order: ["deepseek", "volcengine"]
+
+  deepseek:
+    api_key: "${DEEPSEEK_API_KEY}"
+    base_url: "https://api.deepseek.com"
+    model: "deepseek-chat"
+    max_tokens: 2048
+    temperature: 0.3
+
+  volcengine:
+    api_key: "${VOLCENGINE_API_KEY}"
+    base_url: "https://ark.cn-beijing.volces.com/api/v1"
+    model: "doubao-seed-2-0-code-preview-260215"
+    max_tokens: 2048
+    temperature: 0.3
+
+# ---------- 过滤阈值 ----------
+filter:
+  relevance_threshold: 0.6      # LLM 相关性评分阈值 (0.0 ~ 1.0)
+  max_articles_per_run: 50       # 单次运行最大处理文章数
+  dedup_method: "url_simhash"    # 去重方式: url / simhash / url_simhash
+
+# ---------- 通知配置 ----------
+notifications:
+  default_mode: "digest"         # realtime: 实时推送 | digest: 日报汇总
+  digest_schedule: "0 9,18 * * *"  # 日报发送时间（每天 9:00 和 18:00）

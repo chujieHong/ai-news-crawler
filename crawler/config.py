@@ -1,0 +1,173 @@
+"""配置加载器：加载 YAML 配置，解析环境变量，验证配置结构。"""
+
+import os
+import re
+from pathlib import Path
+from typing import Any, Optional
+
+import yaml
+from pydantic import BaseModel, Field
+
+from crawler.constants import (
+    CONFIG_FILE,
+    DEFAULT_INTERESTS,
+    DEFAULT_LLM_CONFIG,
+    DEFAULT_USER_AGENT,
+    NOTIFICATIONS_FILE,
+    SOURCES_FILE,
+)
+
+
+class LLMProviderConfig(BaseModel):
+    """单个 LLM 提供商的配置。"""
+    api_key: str = ""
+    base_url: str = ""
+    model: str = ""
+    max_tokens: int = 2048
+    temperature: float = 0.3
+    timeout: int = 60
+
+
+class LLMConfig(BaseModel):
+    """LLM 配置，包含多个提供商。"""
+    provider_order: list[str] = ["deepseek", "volcengine"]
+    deepseek: LLMProviderConfig = LLMProviderConfig(
+        base_url="https://api.deepseek.com",
+        model="deepseek-chat",
+    )
+    volcengine: LLMProviderConfig = LLMProviderConfig(
+        base_url="https://ark.cn-beijing.volces.com/api/v1",
+        model="doubao-seed-2-0-code-preview-260215",
+    )
+
+
+class FilterConfig(BaseModel):
+    """过滤配置。"""
+    relevance_threshold: float = 0.6
+    max_articles_per_run: int = 50
+    dedup_method: str = "url_simhash"
+
+
+class CrawlerConfig(BaseModel):
+    """爬虫行为配置。"""
+    request_delay: float = 2.0
+    user_agent: str = DEFAULT_USER_AGENT
+    timeout: int = 30
+    max_retries: int = 3
+    retry_backoff: float = 5.0
+    dynamic_fallback: bool = True
+
+
+class InterestsConfig(BaseModel):
+    """用户兴趣配置。"""
+    topics: list[str] = Field(default_factory=list)
+    keywords_include: list[str] = Field(default_factory=list)
+    keywords_exclude: list[str] = Field(default_factory=list)
+
+
+class NotificationChannel(BaseModel):
+    """单个通知渠道配置。"""
+    name: str
+    enabled: bool = False
+    type: str = "console"
+
+
+class NotificationsConfig(BaseModel):
+    """通知配置。"""
+    default_mode: str = "digest"
+    digest_schedule: str = "0 9,18 * * *"
+    channels: list[NotificationChannel] = Field(default_factory=list)
+
+
+class Config(BaseModel):
+    """应用全局配置。"""
+    app_name: str = "AI News Monitor"
+    data_dir: str = "./data"
+    log_level: str = "INFO"
+
+    crawler: CrawlerConfig = Field(default_factory=CrawlerConfig)
+    interests: InterestsConfig = Field(default_factory=InterestsConfig)
+    llm: LLMConfig = Field(default_factory=LLMConfig)
+    filter: FilterConfig = Field(default_factory=FilterConfig)
+    notifications: NotificationsConfig = Field(default_factory=NotificationsConfig)
+
+    @classmethod
+    def load(cls) -> "Config":
+        """从 YAML 文件加载配置，环境变量覆盖占位符，缺失值使用默认值。"""
+        config_data = cls._load_config_file()
+        config = cls(**config_data)
+
+        # 解析 LLM 中的环境变量占位符 ${VAR_NAME}
+        for provider_name in config.llm.provider_order:
+            provider = getattr(config.llm, provider_name, None)
+            if provider:
+                provider.api_key = cls._resolve_env(provider.api_key)
+                provider.base_url = cls._resolve_env(provider.base_url)
+
+        # 解析通知渠道中的环境变量
+        for channel in config.notifications.channels:
+            for field_name in ("bot_token", "webhook_url", "send_key", "secret"):
+                if hasattr(channel, field_name):
+                    value = getattr(channel, field_name)
+                    setattr(channel, field_name, cls._resolve_env(value))
+
+        return config
+
+    @classmethod
+    def _load_config_file(cls) -> dict[str, Any]:
+        """从默认路径加载 YAML 配置文件，文件不存在则返回空字典。"""
+        if CONFIG_FILE.exists():
+            with open(CONFIG_FILE, encoding="utf-8") as f:
+                raw = yaml.safe_load(f) or {}
+            return cls._normalize_config(raw)
+        return {}
+
+    @staticmethod
+    def _normalize_config(raw: dict) -> dict:
+        """将 YAML 嵌套结构拍平为 Config 模型所需的格式。"""
+        result = {}
+        # 顶层字段直接映射
+        for key in ("app_name", "data_dir", "log_level"):
+            if key in raw.get("app", {}):
+                result[key] = raw["app"][key]
+        # 子配置映射
+        section_map = {
+            "crawler": "crawler",
+            "interests": "interests",
+            "llm": "llm",
+            "filter": "filter",
+            "notifications": "notifications",
+        }
+        for target_key, source_key in section_map.items():
+            if source_key in raw:
+                result[target_key] = raw[source_key]
+        return result
+
+    @staticmethod
+    def _resolve_env(value: str) -> str:
+        """解析字符串中的 ${VAR_NAME} 占位符为环境变量值。"""
+        if not value:
+            return value
+
+        def _replace(match):
+            var_name = match.group(1)
+            return os.getenv(var_name, "")
+
+        return re.sub(r"\$\{(\w+)\}", _replace, value)
+
+
+def load_sources() -> list[dict]:
+    """加载数据源配置。"""
+    if SOURCES_FILE.exists():
+        with open(SOURCES_FILE, encoding="utf-8") as f:
+            data = yaml.safe_load(f) or {}
+        return data.get("sources", [])
+    return []
+
+
+def load_notifications() -> dict:
+    """加载通知配置。"""
+    if NOTIFICATIONS_FILE.exists():
+        with open(NOTIFICATIONS_FILE, encoding="utf-8") as f:
+            return yaml.safe_load(f) or {}
+    return {"default_mode": "digest", "channels": []}

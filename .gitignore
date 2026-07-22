@@ -2,3 +2,8 @@
 .playwright-mcp/
 image.png
 __pycache__/
+
+# Data & runtime
+data/
+.env
+*.pyc

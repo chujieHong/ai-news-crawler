@@ -1,0 +1,79 @@
+"""RSS/Atom 订阅源抓取器。"""
+
+from datetime import datetime
+from typing import Optional
+
+import feedparser
+
+from crawler.constants import DEFAULT_USER_AGENT
+from crawler.fetcher.base import BaseFetcher
+from crawler.storage.models import Article, CrawlSource
+
+
+class RssFetcher(BaseFetcher):
+    """抓取 RSS/Atom 订阅源，返回文章列表。"""
+
+    def fetch(self, source: CrawlSource) -> list[Article]:
+        feed = feedparser.parse(
+            source.url,
+            agent=DEFAULT_USER_AGENT,
+        )
+
+        if feed.bozo and not feed.entries:
+            error_msg = str(feed.bozo_exception)
+            raise RuntimeError(f"RSS 解析失败: {error_msg}")
+
+        articles = []
+        for entry in feed.entries:
+            try:
+                article = self._entry_to_article(entry, source)
+                articles.append(article)
+            except Exception as e:
+                # 单条解析失败跳过，不影响其他条目
+                continue
+
+        return articles
+
+    def _entry_to_article(self, entry: dict, source: CrawlSource) -> Article:
+        """将 feedparser 条目转换为 Article 对象。"""
+        url = entry.get("link", "")
+        title = entry.get("title", "").strip()
+
+        # 取内容（优先取 content，其次 summary）
+        content_text = ""
+        if hasattr(entry, "content") and entry.content:
+            content_text = self._html_to_text(entry.content[0].get("value", ""))
+        elif hasattr(entry, "summary") and entry.summary:
+            content_text = self._html_to_text(entry.summary)
+        elif hasattr(entry, "description") and entry.description:
+            content_text = self._html_to_text(entry.description)
+
+        # 解析发布时间
+        published = None
+        if hasattr(entry, "published_parsed") and entry.published_parsed:
+            try:
+                published = datetime(*entry.published_parsed[:6])
+            except (TypeError, ValueError):
+                published = None
+
+        author = None
+        if hasattr(entry, "author") and entry.author:
+            author = entry.author
+
+        return Article(
+            source=source.name,
+            url=url,
+            title=title,
+            author=author,
+            published=published,
+            content_text=content_text,
+            category=source.category,
+        )
+
+    @staticmethod
+    def _html_to_text(html: str) -> str:
+        """简易 HTML 转纯文本（仅用于 RSS 内容摘要）。"""
+        import re
+        text = re.sub(r"<[^>]+>", "", html)
+        text = re.sub(r"\s+", " ", text)
+        return text.strip()

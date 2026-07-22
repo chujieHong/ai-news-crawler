@@ -1,0 +1,35 @@
+# ============================================
+# 通知渠道配置
+# ============================================
+# type: telegram | wechat_work | serverchan | dingtalk | console
+# 环境变量占位符 ${VAR_NAME} 会从 .env 读取
+
+default_mode: "digest"            # realtime | digest
+digest_schedule: "0 9,18 * * *"  # 日报发送时间
+
+channels:
+  - name: "console"
+    enabled: true
+    type: "console"
+
+  - name: "telegram"
+    enabled: false
+    type: "telegram"
+    bot_token: "${TELEGRAM_BOT_TOKEN}"
+    chat_id: "${TELEGRAM_CHAT_ID}"
+
+  - name: "wecom"
+    enabled: false
+    type: "wechat_work"
+    webhook_url: "${WECOM_WEBHOOK_URL}"
+
+  - name: "serverchan"
+    enabled: false
+    type: "serverchan"
+    send_key: "${SERVERCHAN_KEY}"
+
+  - name: "dingtalk"
+    enabled: false
+    type: "dingtalk"
+    webhook_url: "${DINGTALK_WEBHOOK_URL}"
+    secret: "${DINGTALK_SECRET}"

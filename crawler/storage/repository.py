@@ -1,0 +1,192 @@
+"""数据访问层 — Article、Digest、Source 的 CRUD 操作。"""
+
+import json
+import sqlite3
+from datetime import datetime
+from typing import Optional
+
+from crawler.storage.database import get_connection
+from crawler.storage.models import Article, ArticleStatus, Digest
+
+
+class ArticleRepository:
+    """文章数据访问。"""
+
+    def __init__(self, conn: Optional[sqlite3.Connection] = None):
+        self._conn = conn
+
+    @property
+    def conn(self) -> sqlite3.Connection:
+        if self._conn is None:
+            self._conn = get_connection()
+        return self._conn
+
+    def save(self, article: Article) -> int:
+        """保存文章，重复 URL 则更新。"""
+        self.conn.execute(
+            """INSERT INTO articles
+               (source, url, title, author, published, content_text, content_html,
+                category, status, fingerprint, language)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT(url) DO UPDATE SET
+               status = CASE WHEN articles.status = 'new' THEN 'new' ELSE articles.status END,
+               fetched_at = CURRENT_TIMESTAMP""",
+            (
+                article.source, article.url, article.title, article.author,
+                article.published, article.content_text, article.content_html,
+                article.category, article.status.value, article.fingerprint,
+                article.language,
+            ),
+        )
+        self.conn.commit()
+        return self.conn.execute(
+            "SELECT id FROM articles WHERE url = ?", (article.url,)
+        ).fetchone()[0]
+
+    def update_summary(self, article_id: int, summary: str, keywords: list[str],
+                       relevance_score: float, status: str = "summarized"):
+        """更新文章摘要、关键词、相关性评分。"""
+        self.conn.execute(
+            """UPDATE articles SET summary = ?, keywords = ?, relevance_score = ?, status = ?
+               WHERE id = ?""",
+            (summary, json.dumps(keywords, ensure_ascii=False), relevance_score, status, article_id),
+        )
+        self.conn.commit()
+
+    def update_status(self, article_id: int, status: str):
+        self.conn.execute("UPDATE articles SET status = ? WHERE id = ?", (status, article_id))
+        self.conn.commit()
+
+    def get_by_url(self, url: str) -> Optional[Article]:
+        """通过 URL 查找文章。"""
+        row = self.conn.execute(
+            "SELECT * FROM articles WHERE url = ?", (url,)
+        ).fetchone()
+        return self._row_to_article(row) if row else None
+
+    def get_unprocessed(self, limit: int = 50) -> list[Article]:
+        """获取尚未处理（未摘要）的文章。"""
+        rows = self.conn.execute(
+            "SELECT * FROM articles WHERE status = 'new' ORDER BY fetched_at DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
+        return [self._row_to_article(r) for r in rows]
+
+    def search(self, query: str, limit: int = 20) -> list[Article]:
+        """全文搜索（使用 FTS5）。"""
+        rows = self.conn.execute(
+            """SELECT a.* FROM articles a
+               JOIN articles_fts fts ON a.id = fts.rowid
+               WHERE articles_fts MATCH ?
+               ORDER BY rank LIMIT ?""",
+            (query, limit),
+        ).fetchall()
+        return [self._row_to_article(r) for r in rows]
+
+    def get_recent(self, hours: int = 24, limit: int = 50) -> list[Article]:
+        """获取最近 N 小时的文章。"""
+        rows = self.conn.execute(
+            """SELECT * FROM articles
+               WHERE fetched_at >= datetime('now', ?)
+               ORDER BY published DESC NULLS LAST, fetched_at DESC
+               LIMIT ?""",
+            (f"-{hours} hours", limit),
+        ).fetchall()
+        return [self._row_to_article(r) for r in rows]
+
+    def get_all_urls_and_fingerprints(self) -> tuple[list[str], list[str]]:
+        """获取所有已存储的 URL 和指纹，用于初始化去重器。"""
+        rows = self.conn.execute(
+            "SELECT url, fingerprint FROM articles WHERE fingerprint != ''"
+        ).fetchall()
+        urls = [r["url"] for r in rows]
+        fps = [r["fingerprint"] for r in rows]
+        return urls, fps
+
+    @staticmethod
+    def _row_to_article(row: sqlite3.Row) -> Article:
+        return Article(
+            id=row["id"],
+            source=row["source"],
+            url=row["url"],
+            title=row["title"],
+            author=row["author"],
+            published=row["published"],
+            content_text=row["content_text"],
+            content_html=row["content_html"],
+            summary=row["summary"],
+            keywords=json.loads(row["keywords"]) if row["keywords"] else [],
+            relevance_score=row["relevance_score"],
+            category=row["category"],
+            status=ArticleStatus(row["status"]) if row["status"] else ArticleStatus.NEW,
+            fingerprint=row["fingerprint"] or "",
+            language=row["language"] or "zh",
+        )
+
+
+class DigestRepository:
+    """日报数据访问。"""
+
+    def __init__(self, conn: Optional[sqlite3.Connection] = None):
+        self._conn = conn
+
+    @property
+    def conn(self) -> sqlite3.Connection:
+        if self._conn is None:
+            self._conn = get_connection()
+        return self._conn
+
+    def save(self, digest: Digest, article_ids: list[int]) -> int:
+        cursor = self.conn.execute(
+            """INSERT INTO digests (title, period_start, period_end, summary)
+               VALUES (?, ?, ?, ?)""",
+            (digest.title, digest.period_start, digest.period_end, digest.summary),
+        )
+        digest_id = cursor.lastrowid
+        for aid in article_ids:
+            self.conn.execute(
+                "INSERT OR IGNORE INTO digest_articles (digest_id, article_id) VALUES (?, ?)",
+                (digest_id, aid),
+            )
+        self.conn.commit()
+        return digest_id
+
+
+class SourceStateRepository:
+    """数据源状态跟踪。"""
+
+    def __init__(self, conn: Optional[sqlite3.Connection] = None):
+        self._conn = conn
+
+    @property
+    def conn(self) -> sqlite3.Connection:
+        if self._conn is None:
+            self._conn = get_connection()
+        return self._conn
+
+    def get_cursor(self, source_name: str) -> Optional[str]:
+        row = self.conn.execute(
+            "SELECT last_cursor FROM source_states WHERE source_name = ?",
+            (source_name,),
+        ).fetchone()
+        return row["last_cursor"] if row else None
+
+    def update_cursor(self, source_name: str, cursor: str):
+        self.conn.execute(
+            """INSERT INTO source_states (source_name, last_cursor, last_fetched_at)
+               VALUES (?, ?, CURRENT_TIMESTAMP)
+               ON CONFLICT(source_name) DO UPDATE SET
+               last_cursor = ?, last_fetched_at = CURRENT_TIMESTAMP""",
+            (source_name, cursor, cursor),
+        )
+        self.conn.commit()
+
+    def record_error(self, source_name: str, error: str):
+        self.conn.execute(
+            """INSERT INTO source_states (source_name, last_error, error_count, last_fetched_at)
+               VALUES (?, ?, 1, CURRENT_TIMESTAMP)
+               ON CONFLICT(source_name) DO UPDATE SET
+               last_error = ?, error_count = error_count + 1, last_fetched_at = CURRENT_TIMESTAMP""",
+            (source_name, error, error),
+        )
+        self.conn.commit()

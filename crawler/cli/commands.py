@@ -1,0 +1,188 @@
+"""CLI 子命令实现。"""
+
+import json
+import logging
+from datetime import datetime
+
+import click
+from rich.console import Console
+from rich.table import Table
+from rich.markdown import Markdown
+
+from crawler.config import Config, load_sources, load_notifications
+from crawler.scheduler.pipeline import CrawlPipeline
+from crawler.storage.database import get_connection
+from crawler.storage.models import CrawlSource
+from crawler.storage.repository import ArticleRepository
+
+logger = logging.getLogger(__name__)
+console = Console()
+
+
+@click.command()
+@click.option("--source", "-s", help="指定数据源名称，不指定则运行全部")
+def crawl(source):
+    """执行一次抓取"""
+
+    if source:
+        sources_data = load_sources()
+        for s in sources_data:
+            if s.get("name") == source:
+                pipe = CrawlPipeline()
+                src = CrawlSource(**s)
+                count = pipe.run_source(src)
+                console.print(f"[green]完成:[/] {source} - {count} 篇")
+                return
+        console.print(f"[red]未找到数据源:[/] {source}")
+        return
+
+    pipe = CrawlPipeline()
+    total = pipe.run_all()
+    console.print(f"[green]全部完成![/] 共抓取 {total} 篇文章")
+
+
+@click.command()
+@click.argument("query")
+@click.option("--limit", "-l", default=10, help="返回数量")
+def search(query, limit):
+    """搜索已抓取的文章"""
+
+    repo = ArticleRepository()
+    results = repo.search(query, limit=limit)
+
+    if not results:
+        console.print("[yellow]未找到匹配文章[/]")
+        return
+
+    table = Table(title=f'搜索结果: "{query}"')
+    table.add_column("#", style="dim")
+    table.add_column("来源", style="cyan")
+    table.add_column("标题")
+    table.add_column("相关度")
+
+    for i, a in enumerate(results, 1):
+        score = f"{a.relevance_score:.1f}" if a.relevance_score else "-"
+        table.add_row(str(i), a.source, a.title[:60], score)
+
+    console.print(table)
+
+
+@click.command(name="list")
+@click.argument("target", type=click.Choice(["sources", "articles"]))
+@click.option("--today", is_flag=True, help="仅显示今日文章")
+@click.option("--limit", "-l", default=20)
+def list_cmd(target, today, limit):
+    """列出数据源或文章"""
+
+    if target == "sources":
+        sources = load_sources()
+        table = Table(title="数据源列表")
+        table.add_column("名称", style="cyan")
+        table.add_column("类型")
+        table.add_column("分类")
+        table.add_column("状态")
+        table.add_column("频率")
+
+        for s in sources:
+            status_str = "[green]启用[/]" if s.get("enabled") else "[dim]禁用[/]"
+            table.add_row(s["name"], s["type"], s.get("category", "-"), status_str, s.get("schedule", "-"))
+
+        console.print(table)
+
+    elif target == "articles":
+        repo = ArticleRepository()
+        if today:
+            articles = repo.get_recent(hours=24, limit=limit)
+        else:
+            articles = repo.get_recent(hours=168, limit=limit)
+
+        table = Table(title=f"文章列表 ({len(articles)})")
+        table.add_column("ID", style="dim")
+        table.add_column("来源", style="cyan")
+        table.add_column("标题")
+        table.add_column("状态")
+
+        for a in articles:
+            table.add_row(str(a.id), a.source, a.title[:60], a.status.value)
+
+        console.print(table)
+
+
+@click.command()
+def status():
+    """查看系统状态"""
+
+    conn = get_connection()
+    total = conn.execute("SELECT COUNT(*) FROM articles").fetchone()[0]
+    today = conn.execute(
+        "SELECT COUNT(*) FROM articles WHERE date(fetched_at) = date('now')"
+    ).fetchone()[0]
+    unprocessed = conn.execute(
+        "SELECT COUNT(*) FROM articles WHERE status = 'new'"
+    ).fetchone()[0]
+    sources_count = conn.execute(
+        "SELECT COUNT(DISTINCT source) FROM articles"
+    ).fetchone()[0]
+    conn.close()
+
+    console.print("[bold]系统状态[/bold]\n")
+    console.print(f"  总文章数:   {total}")
+    console.print(f"  今日新增:   {today}")
+    console.print(f"  待处理:     {unprocessed}")
+    console.print(f"  数据源数:   {sources_count}")
+
+    config = Config.load()
+    providers = ", ".join(config.llm.provider_order) if config.llm.provider_order else "未配置"
+    console.print(f"  LLM 提供商: {providers}")
+    console.print(f"  通知模式:   {config.notifications.default_mode}")
+    console.print(f"  数据目录:   {config.data_dir}")
+
+
+@click.command()
+@click.option("--send", is_flag=True, help="发送到通知渠道")
+def digest(send):
+    """构建并发送日报"""
+
+    pipe = CrawlPipeline()
+    if send:
+        pipe.build_and_send_digest()
+        console.print("[green]日报已生成并发送[/]")
+    else:
+        # 仅预览
+        articles = pipe.article_repo.get_recent(hours=24)
+        console.print(f"[bold]今日文章 ({len(articles)} 篇)[/bold]")
+        for a in articles[:10]:
+            score = f" [{a.relevance_score:.1f}]" if a.relevance_score else ""
+            console.print(f"  • [link={a.url}]{a.title}[/link]{score}")
+
+
+@click.command(name="config")
+@click.argument("action", type=click.Choice(["show", "sources", "notifications"]))
+def config_cmd(action):
+    """查看配置信息"""
+
+    if action == "show":
+        cfg = Config.load()
+        console.print("[bold]当前配置[/bold]")
+        console.print(f"  应用名称:   {cfg.app_name}")
+        console.print(f"  数据目录:   {cfg.data_dir}")
+        console.print(f"  日志级别:   {cfg.log_level}")
+        console.print(f"  请求超时:   {cfg.crawler.timeout}s")
+        console.print(f"  重试次数:   {cfg.crawler.max_retries}")
+        console.print(f"  相关阈值:   {cfg.filter.relevance_threshold}")
+        console.print(f"  去重方式:   {cfg.filter.dedup_method}")
+        console.print(f"  兴趣主题数: {len(cfg.interests.topics)}")
+
+    elif action == "sources":
+        sources = load_sources()
+        for s in sources:
+            status_str = "✅" if s.get("enabled") else "⛔"
+            console.print(f"  {status_str} [{s['type']}] {s['name']} -> {s['url']}")
+
+    elif action == "notifications":
+        notif = load_notifications()
+        console.print(f"  模式: {notif.get('default_mode', 'digest')}")
+        console.print(f"  日报时间: {notif.get('digest_schedule', '-')}")
+        for ch in notif.get("channels", []):
+            enabled = "✅" if ch.get("enabled") else "⛔"
+            console.print(f"  {enabled} {ch['type']} ({ch['name']})")

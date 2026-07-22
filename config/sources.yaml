@@ -1,0 +1,66 @@
+# ============================================
+# 数据源配置
+# ============================================
+# type: rss | web | dynamic | api
+# schedule: cron 表达式
+# weight: 优先级 (越高越优先处理)
+
+sources:
+  - name: "36kr_ai"
+    type: "rss"
+    url: "https://36kr.com/feed/tech"
+    schedule: "*/360 * * * *"          # 每6小时
+    category: "行业动态"
+    enabled: true
+    weight: 2
+
+  - name: "hackernews"
+    type: "api"
+    url: "https://hacker-news.firebaseio.com/v0/topstories.json"
+    schedule: "*/180 * * * *"          # 每3小时
+    category: "国际动态"
+    enabled: true
+    weight: 1
+    api_params:
+      item_url_template: "https://hacker-news.firebaseio.com/v0/item/{id}.json"
+      max_items: 30
+
+  - name: "deepseek_blog"
+    type: "web"
+    url: "https://www.deepseek.com/blog"
+    schedule: "*/360 * * * *"
+    category: "竞品动态"
+    enabled: false
+    weight: 3
+    selectors:
+      article: "article.post, .blog-post"
+      title: "h1, h2.entry-title"
+      content: ".post-content, .entry-content"
+
+  - name: "arxiv_ai"
+    type: "rss"
+    url: "http://export.arxiv.org/rss/cs.AI"
+    schedule: "0 9 * * *"             # 每天9:00
+    category: "学术前沿"
+    enabled: false
+    weight: 1
+
+  - name: "github_trending"
+    type: "web"
+    url: "https://github.com/trending/python?since=weekly"
+    schedule: "0 10 * * 1"            # 每周一10:00
+    category: "开源项目"
+    enabled: false
+    weight: 2
+    selectors:
+      article: "article.Box-row"
+      title: "h2 a"
+      content: "p.col-9"
+
+  - name: "机器之心"
+    type: "rss"
+    url: "https://www.jiqizhixin.com/rss"
+    schedule: "*/360 * * * *"
+    category: "行业动态"
+    enabled: true
+    weight: 2
