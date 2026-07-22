@@ -14,6 +14,7 @@ from crawler.scheduler.pipeline import CrawlPipeline
 from crawler.storage.database import get_connection
 from crawler.storage.models import CrawlSource
 from crawler.storage.repository import ArticleRepository
+from crawler.realtime.search import RealtimeSearcher
 
 logger = logging.getLogger(__name__)
 console = Console()
@@ -154,6 +155,42 @@ def digest(send):
         for a in articles[:10]:
             score = f" [{a.relevance_score:.1f}]" if a.relevance_score else ""
             console.print(f"  • [link={a.url}]{a.title}[/link]{score}")
+
+
+@click.command()
+@click.argument("query")
+@click.option("--max", "-m", default=5, help="每个网站最多返回几条")
+def query(query, max):
+    """
+    实时查询（马上预设的几个网站搜，快速汇总结果）
+    示例: python -m crawler query 绝区零
+    """
+    console.print(f"[bold]正在查询:[/] {query}")
+    console.print()
+
+    searcher = RealtimeSearcher()
+    results = searcher.search(query, max_per_site=max)
+
+    if not results:
+        console.print("[yellow]未找到结果[/]")
+        return
+
+    table = Table(title=f'实时查询结果: "{query}"')
+    table.add_column("#", style="dim")
+    table.add_column("来源", style="cyan")
+    table.add_column("标题")
+    table.add_column("摘要")
+
+    for i, r in enumerate(results, 1):
+        table.add_row(
+            str(i),
+            r.source,
+            r.title[:50],
+            r.snippet[:60]
+        )
+
+    console.print(table)
+    console.print()
 
 
 @click.command(name="config")

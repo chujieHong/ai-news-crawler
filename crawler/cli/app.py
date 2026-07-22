@@ -5,7 +5,7 @@ import logging
 import click
 
 from crawler.cli.commands import (
-    crawl, search, list_cmd, status, digest, config_cmd,
+    crawl, search, list_cmd, status, digest, config_cmd, query,
 )
 
 logging.basicConfig(
@@ -25,6 +25,7 @@ cli.add_command(list_cmd)
 cli.add_command(status)
 cli.add_command(digest)
 cli.add_command(config_cmd)
+cli.add_command(query)
 
 
 if __name__ == "__main__":
