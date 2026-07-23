@@ -1,4 +1,11 @@
-"""HTML 解析器 — 使用 BeautifulSoup 根据 CSS 选择器提取内容。"""
+"""HTML 解析器 — 使用 BeautifulSoup 根据 CSS 选择器提取内容。
+
+支持两种模式：
+1. 单页模式 — parse() 提取单篇文章（博客正文等）
+2. 列表模式 — parse_list() 从列表页提取多篇文章（搜索结果/论文列表等）
+"""
+
+from urllib.parse import urljoin, urlparse
 
 from bs4 import BeautifulSoup
 
@@ -17,6 +24,7 @@ class HtmlParser(BaseParser):
         self.selectors = selectors or {}
 
     def parse(self, raw_html: str, source_url: str) -> Article:
+        """解析单个页面的内容（博客正文等）。"""
         soup = BeautifulSoup(raw_html, "lxml")
 
         title = self._extract_text(soup, self.selectors.get("title", "title"))
@@ -31,6 +39,135 @@ class HtmlParser(BaseParser):
             content_text=content_text,
             content_html=raw_html,
         )
+
+    def parse_list(self, raw_html: str, source_url: str) -> list[Article]:
+        """从列表页提取多篇文章（搜索结果/论文列表/视频列表等）。
+
+        使用 selectors 中的 article 选择器定位每个条目容器，
+        然后在容器范围内按 title/content 选择器提取字段。
+
+        如果未指定 article 选择器，退化为单篇解析。
+        """
+        soup = BeautifulSoup(raw_html, "lxml")
+        article_sel = self.selectors.get("article", "")
+
+        if not article_sel:
+            # 无 article 选择器 → 退化为单篇
+            return [self.parse(raw_html, source_url)]
+
+        containers = soup.select(article_sel)
+        if not containers:
+            # 选择器不匹配 → 退化为单篇
+            return [self.parse(raw_html, source_url)]
+
+        articles = []
+        for container in containers:
+            article = self._parse_container(container, source_url)
+            if article:
+                articles.append(article)
+
+        return articles
+
+    def _parse_container(self, container, source_url: str) -> Article | None:
+        """从单个容器元素中提取一篇文章。"""
+        title_sel = self.selectors.get("title", "title")
+        title = self._extract_text_in_container(container, title_sel)
+        if not title:
+            return None
+
+        # 提取链接
+        url = self._extract_link_in_container(container, title_sel, source_url)
+        if not url or not self._filter_url(url):
+            return None
+
+        # 提取内容
+        content_sel = self.selectors.get("content", "")
+        content_text = ""
+        if content_sel:
+            content_text = self._extract_text_in_container(container, content_sel)
+
+        # 提取作者
+        author = None
+        author_sel = self.selectors.get("author", "")
+        if author_sel:
+            author = self._extract_text_in_container(container, author_sel)
+
+        return Article(
+            source="",  # pipeline 会填充
+            url=url,
+            title=title.strip(),
+            author=author or None,
+            content_text=content_text,
+            content_html=str(container),
+        )
+
+    @staticmethod
+    def _extract_text_in_container(container, selector: str) -> str:
+        """在指定容器内通过 CSS 选择器提取文本。"""
+        if not selector:
+            return ""
+        # 支持多个备选选择器，逗号分隔
+        for sel in [s.strip() for s in selector.split(",") if s.strip()]:
+            elem = container.select_one(sel)
+            if elem:
+                text = elem.get_text(strip=True)
+                if text:
+                    return text
+        return ""
+
+    @staticmethod
+    def _extract_link_in_container(container, title_selector: str, base_url: str) -> str:
+        """在容器内提取文章链接。
+
+        优先级：
+        1. 标题选择器对应的 <a> 标签
+        2. 容器内第一个 <a> 标签（href 含路径特征）
+        3. 容器内符合特定规则的链接
+        """
+        # 从标题元素或其父链找链接
+        for sel in [s.strip() for s in title_selector.split(",") if s.strip()]:
+            elem = container.select_one(sel)
+            if elem:
+                # 如果标题元素本身是 a 标签
+                if elem.name == "a" and elem.get("href"):
+                    href = elem["href"]
+                    return _normalize_url(href, base_url)
+                # 在标题元素内部找 a 标签
+                a = elem.select_one("a")
+                if a and a.get("href"):
+                    href = a["href"]
+                    return _normalize_url(href, base_url)
+                # 在标题元素的父链找 a 标签
+                parent = elem.parent
+                while parent and parent != container:
+                    if parent.name == "a" and parent.get("href"):
+                        href = parent["href"]
+                        return _normalize_url(href, base_url)
+                    parent = parent.parent
+
+        # 回退：找容器内第一个有意义的链接
+        all_links = container.select("a[href]")
+        for a in all_links:
+            href = a.get("href", "")
+            if not href:
+                continue
+            # 过滤掉明显的非文章链接
+            if any(skip in href for skip in ["javascript:", "#", "mailto:"]):
+                continue
+            return _normalize_url(href, base_url)
+
+        return ""
+
+    def _filter_url(self, url: str) -> bool:
+        """过滤掉非文章/非视频的链接（如直播间、广告、付费课程等）。"""
+        skip_patterns = [
+            "live.bilibili.com",
+            "cm.bilibili.com",
+            "/cheese/play",
+            "/blackboard/",
+            "javascript:",
+        ]
+        return not any(p in url for p in skip_patterns)
 
     def _extract_by_selectors(self, soup: BeautifulSoup) -> str:
         """按优先级依次尝试各选择器，返回第一个有结果的内容。"""
@@ -88,3 +225,16 @@ class HtmlParser(BaseParser):
         if meta:
             return meta.get("content", "")
         return ""
+
+
+def _normalize_url(href: str, base_url: str) -> str:
+    """规范化链接：处理相对路径、协议省略等。"""
+    if not href:
+        return ""
+    # //www.example.com/path → https://www.example.com/path
+    if href.startswith("//"):
+        href = "https:" + href
+    # /path → https://domain/path
+    elif not href.startswith("http"):
+        href = urljoin(base_url, href)
+    return href.split("?spm")[0].split("?from")[0].split("?ref")[0]  # 去掉追踪参数

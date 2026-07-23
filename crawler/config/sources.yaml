@@ -1,18 +1,85 @@
 # ============================================
-# 数据源配置
+# AI 资讯数据源配置
 # ============================================
 # type: rss | web | dynamic | api
 # schedule: cron 表达式
-# weight: 优先级 (越高越优先处理)
+# weight: 优先级 (1-5，越高越优先处理)
+#
+# Cron 示例:
+#   "*/120 * * * *"  每2小时
+#   "0 */6 * * *"    每6小时整点
+#   "0 9 * * *"      每天9:00
+#   "0 10 * * 1"     每周一10:00
 
 sources:
+  # ==================================================================
+  # RSS 类 — 最稳定可靠，推荐优先启用
+  # ==================================================================
+
   - name: "36kr_ai"
     type: "rss"
-    url: "https://36kr.com/feed/tech"
+    url: "https://36kr.com/feed"
     schedule: "*/360 * * * *"          # 每6小时
     category: "行业动态"
     enabled: true
     weight: 2
+    note: "36氪资讯（已验证：30条/次），RSS地址后用 /feed"
+
+  - name: "机器之心"
+    type: "rss"
+    url: "https://www.jiqizhixin.com/rss"
+    schedule: "*/360 * * * *"          # 每6小时
+    category: "行业动态"
+    enabled: true
+    weight: 2
+
+  - name: "量子位"
+    type: "rss"
+    url: "https://www.qbitai.com/feed"
+    schedule: "*/360 * * * *"          # 每6小时
+    category: "行业动态"
+    enabled: true
+    weight: 3
+    note: "国内顶级 AI 媒体，专注人工智能前沿资讯（已验证：10条/次）"
+
+  - name: "InfoQ中国_AI"
+    type: "rss"
+    url: "https://www.infoq.cn/feed"
+    schedule: "*/360 * * * *"          # 每6小时
+    category: "技术前沿"
+    enabled: true
+    weight: 2
+    note: "InfoQ 中国技术资讯，涵盖 AI/ML 专题（已验证：20条/次）"
+
+  - name: "OpenAI_Blog"
+    type: "rss"
+    url: "https://openai.com/blog/rss.xml"
+    schedule: "0 9 * * *"             # 每天9:00
+    category: "竞品动态"
+    enabled: true
+    weight: 3
+    note: "OpenAI 官方博客，GPT/o1/Sora/AGI 等产品与研究动态"
+
+  - name: "少数派"
+    type: "rss"
+    url: "https://sspai.com/feed"
+    schedule: "*/360 * * * *"          # 每6小时
+    category: "科技资讯"
+    enabled: false
+    weight: 1
+    note: "少数派科技资讯，含 AI 工具测评和效率方法论（已验证：10条/次）"
+
+  - name: "arxiv_ai"
+    type: "rss"
+    url: "http://export.arxiv.org/rss/cs.AI"
+    schedule: "0 9 * * *"             # 每天9:00
+    category: "学术前沿"
+    enabled: false
+    weight: 1
+
+  # ==================================================================
+  # API 类 — 通过 REST API 获取结构化数据
+  # ==================================================================
 
   - name: "hackernews"
     type: "api"
@@ -24,6 +91,82 @@ sources:
     api_params:
       item_url_template: "https://hacker-news.firebaseio.com/v0/item/{id}.json"
       max_items: 30
+
+  - name: "知乎热榜_科技"
+    type: "api"
+    url: "https://www.zhihu.com/api/v3/feed/topstory/hot-lists/total"
+    schedule: "*/180 * * * *"          # 每3小时
+    category: "社区讨论"
+    enabled: false
+    weight: 1
+    note: "知乎热榜，需配合 LLM 过滤 AI 相关内容"
+    api_params:
+      data_path: "data"
+      max_items: 30
+      query_params:
+        limit: 30
+      headers:
+        Referer: "https://www.zhihu.com"
+
+  # ==================================================================
+  # Dynamic 类 — 需要浏览器渲染的页面（Playwright + Edge）
+  # ==================================================================
+
+  - name: "B站_AI"
+    type: "dynamic"
+    url: "https://search.bilibili.com/all?keyword=%E4%BA%BA%E5%B7%A5%E6%99%BA%E8%83%BD"
+    schedule: "*/360 * * * *"          # 每6小时
+    category: "视频内容"
+    enabled: true
+    weight: 2
+    note: "B站搜索'人工智能'视频（已验证：35条/次，需Playwright）"
+    selectors:
+      article: ".bili-video-card"
+      title: "h3"
+      content: ".bili-video-card__info--desc"
+
+  - name: "B站_LLM"
+    type: "dynamic"
+    url: "https://search.bilibili.com/all?keyword=%E5%A4%A7%E6%A8%A1%E5%9E%8B"
+    schedule: "*/360 * * * *"          # 每6小时
+    category: "视频内容"
+    enabled: true
+    weight: 2
+    note: "B站搜索'大模型'（LLM教程/技术解读，需Playwright）"
+    selectors:
+      article: ".bili-video-card"
+      title: "h3"
+      content: ".bili-video-card__info--desc"
+
+  - name: "B站_AI编程"
+    type: "dynamic"
+    url: "https://search.bilibili.com/all?keyword=AI%E7%BC%96%E7%A8%8B"
+    schedule: "*/720 * * * *"          # 每12小时
+    category: "视频内容"
+    enabled: false
+    weight: 1
+    note: "B站搜索'AI编程'（Cursor/Copilot教程，需Playwright）"
+    selectors:
+      article: ".bili-video-card"
+      title: "h3"
+      content: ".bili-video-card__info--desc"
+
+  # ==================================================================
+  # Web 类 — 静态网页抓取，通过 CSS 选择器提取
+  # ==================================================================
+
+  - name: "HuggingFace_Papers"
+    type: "dynamic"
+    url: "https://huggingface.co/papers"
+    schedule: "0 10 * * *"            # 每天10:00
+    category: "学术前沿"
+    enabled: true
+    weight: 3
+    note: "HuggingFace Daily Papers（已验证：9篇/次，需Playwright渲染）"
+    selectors:
+      article: "article.relative, article.overlay-card"
+      title: "h2 a, h3 a"
+      content: "p.text-sm, p.text-xs"
 
   - name: "deepseek_blog"
     type: "web"
@@ -37,15 +180,20 @@ sources:
       title: "h1, h2.entry-title"
       content: ".post-content, .entry-content"
 
-  - name: "arxiv_ai"
-    type: "rss"
-    url: "http://export.arxiv.org/rss/cs.AI"
-    schedule: "0 9 * * *"             # 每天9:00
-    category: "学术前沿"
+  - name: "GitHub_Trending_AI"
+    type: "web"
+    url: "https://github.com/trending?since=weekly&spoken_language_code=zh"
+    schedule: "0 10 * * 1"            # 每周一10:00
+    category: "开源项目"
     enabled: false
-    weight: 1
+    weight: 2
+    note: "GitHub Trending 中文项目，发现 AI 相关开源项目"
+    selectors:
+      article: "article.Box-row"
+      title: "h2 a"
+      content: "p.col-9"
 
-  - name: "github_trending"
+  - name: "GitHub_Trending_Python"
     type: "web"
     url: "https://github.com/trending/python?since=weekly"
     schedule: "0 10 * * 1"            # 每周一10:00
@@ -56,11 +204,3 @@ sources:
       article: "article.Box-row"
       title: "h2 a"
       content: "p.col-9"
-
-  - name: "机器之心"
-    type: "rss"
-    url: "https://www.jiqizhixin.com/rss"
-    schedule: "*/360 * * * *"
-    category: "行业动态"
-    enabled: true
-    weight: 2

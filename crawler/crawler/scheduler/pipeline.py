@@ -148,16 +148,18 @@ class CrawlPipeline:
             parsed = []
             for raw in raw_articles:
                 if raw.content_html:
-                    if source.type == SourceType.WEB:
-                        article = parser.parse(raw.content_html, raw.url)
+                    # 列表页（有 article 选择器）→ 多篇提取
+                    # 单页（无 article 选择器）→ 单篇提取
+                    hp = HtmlParser(source.selectors or {})
+                    if source.selectors and source.selectors.get("article"):
+                        articles = hp.parse_list(raw.content_html, raw.url)
                     else:
-                        article = HtmlParser(source.selectors or {}).parse(
-                            raw.content_html, raw.url
-                        )
-                    # 保留来源字段
-                    article.source = source.name
-                    article.category = source.category
-                    parsed.append(article)
+                        articles = [hp.parse(raw.content_html, raw.url)]
+
+                    for article in articles:
+                        article.source = source.name
+                        article.category = source.category
+                        parsed.append(article)
                 else:
                     parsed.append(raw)
         else:

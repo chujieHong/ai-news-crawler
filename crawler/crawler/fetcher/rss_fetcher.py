@@ -18,11 +18,15 @@ class RssFetcher(BaseFetcher):
         self.timeout = timeout
 
     def fetch(self, source: CrawlSource) -> list[Article]:
-        feed = feedparser.parse(
-            source.url,
-            agent=DEFAULT_USER_AGENT,
-            timeout=self.timeout,
-        )
+        # feedparser 6.x 不支持 timeout 参数，用 httpx 先抓取再解析
+        import httpx
+        try:
+            resp = httpx.get(source.url, headers={"User-Agent": DEFAULT_USER_AGENT},
+                             timeout=self.timeout, follow_redirects=True)
+            resp.raise_for_status()
+            feed = feedparser.parse(resp.content)
+        except Exception as e:
+            raise RuntimeError(f"RSS 抓取失败: {e}")
 
         if feed.bozo and not feed.entries:
             error_msg = str(feed.bozo_exception)
