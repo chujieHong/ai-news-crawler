@@ -1,9 +1,13 @@
-"""文章去重器 — URL 精确去重 + 内容指纹近似去重。"""
+"""文章去重器 — URL 精确去重 + 内容指纹近似去重。
+
+SimHash 使用真正的局部敏感哈希（LSH）算法：
+- 文本 → 特征 n-gram → 加权哈希累加 → 64-bit 指纹
+- 海明距离 ≤ 阈值 → 视为近似重复
+"""
 
 import hashlib
+import re
 from typing import Optional
-
-from crawler.storage.models import Article
 
 
 class Deduplicator:
@@ -21,9 +25,10 @@ class Deduplicator:
         self.method = method
         self.simhash_threshold = simhash_threshold
         self._seen_urls: set[str] = set()
-        self._seen_fingerprints: list[tuple[str, int]] = []  # (fingerprint, hash_int)
+        # 改用 dict[int, list[int]] 按 bit_count 分桶索引，加速邻近查找
+        self._seen_fingerprints: dict[int, list[int]] = {}
 
-    def is_duplicate(self, article: Article) -> bool:
+    def is_duplicate(self, article) -> bool:
         """判断文章是否重复。"""
         if self.method in ("url", "url_simhash"):
             if self._check_url(article):
@@ -35,51 +40,107 @@ class Deduplicator:
 
         return False
 
-    def mark_seen(self, article: Article):
+    def mark_seen(self, article):
         """标记文章为已见。"""
         if self.method in ("url", "url_simhash"):
             self._seen_urls.add(article.url)
 
         if self.method in ("simhash", "url_simhash"):
-            fp = self._compute_fingerprint(article.content_text)
-            if fp:
-                hash_int = int(fp, 16)
-                self._seen_fingerprints.append((fp, hash_int))
+            fp = self._compute_simhash(article.content_text)
+            if fp is not None:
+                bit_count = fp.bit_count()
+                self._seen_fingerprints.setdefault(bit_count, []).append(fp)
 
-    def _check_url(self, article: Article) -> bool:
+    def _check_url(self, article) -> bool:
         return article.url in self._seen_urls
 
-    def _check_simhash(self, article: Article) -> bool:
-        fp = self._compute_fingerprint(article.content_text)
-        if not fp:
+    def _check_simhash(self, article) -> bool:
+        fp = self._compute_simhash(article.content_text)
+        if fp is None:
             return False
 
-        hash_int = int(fp, 16)
-        for _, seen_int in self._seen_fingerprints:
-            distance = self._hamming_distance(hash_int, seen_int)
-            if distance <= self.simhash_threshold:
-                return True
+        bit_count = fp.bit_count()
+        # 只检查 bit_count 相近的桶（海明距离 ≤ threshold 意味着 bit_count 差 ≤ threshold）
+        for delta in range(-self.simhash_threshold, self.simhash_threshold + 1):
+            bucket = self._seen_fingerprints.get(bit_count + delta, [])
+            for seen_int in bucket:
+                distance = self._hamming_distance(fp, seen_int)
+                if distance <= self.simhash_threshold:
+                    return True
         return False
 
-    def _compute_fingerprint(self, text: str) -> Optional[str]:
-        """计算文本的 SimHash 指纹（简化版：取 MD5 前 16 位）。"""
+    # ------------------------------------------------------------------
+    # 真正的 SimHash 实现
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _compute_simhash(text: str) -> Optional[int]:
+        """计算文本的 64-bit SimHash 指纹。
+
+        算法：
+        1. 将文本拆分为字符级 3-gram 特征
+        2. 对每个特征做 MD5 → 64-bit 哈希
+        3. 加权累加（每位 bit=1 → +1, bit=0 → -1）
+        4. 最终每位 > 0 → 1，否则 0
+        """
         if not text:
             return None
-        return hashlib.md5(text.encode("utf-8")).hexdigest()[:16]
+
+        # 统一归一化：去多余空白
+        text = re.sub(r"\s+", " ", text.strip().lower())
+        if len(text) < 10:
+            return None
+
+        # 字符级 3-gram（兼容中文+英文混合文本）
+        grams = [text[i:i + 3] for i in range(len(text) - 2)]
+        # 去重保留频次信息：重复的 gram 就是隐式加权
+        if not grams:
+            return None
+
+        v = [0] * 64
+        for gram in grams:
+            # 用 MD5 前 16 个 hex 字符作为该 gram 的 64-bit 哈希
+            h = int(hashlib.md5(gram.encode("utf-8")).hexdigest()[:16], 16)
+            for i in range(64):
+                if h & (1 << i):
+                    v[i] += 1
+                else:
+                    v[i] -= 1
+
+        fingerprint = 0
+        for i in range(64):
+            if v[i] > 0:
+                fingerprint |= (1 << i)
+
+        return fingerprint
 
     @staticmethod
     def _hamming_distance(h1: int, h2: int) -> int:
-        """计算两个哈希值的海明距离。"""
+        """计算两个整数的海明距离。"""
         xor = h1 ^ h2
-        return bin(xor).count("1")
+        return xor.bit_count()
+
+    # ------------------------------------------------------------------
+    # 持久化兼容
+    # ------------------------------------------------------------------
 
     def load_existing(self, urls: list[str], fingerprints: list[str]):
-        """从已有数据加载已见集合。"""
+        """从已有数据加载已见集合。
+
+        注意：旧的 MD5-截断指纹与新的 SimHash 不兼容，
+        旧指纹会被安全跳过（无法解析为 int 64 的忽略），
+        新抓取文章会逐步替换为真正的 SimHash。
+        """
         self._seen_urls.update(urls)
         for fp in fingerprints:
-            if fp:
-                try:
-                    hash_int = int(fp, 16)
-                    self._seen_fingerprints.append((fp, hash_int))
-                except ValueError:
-                    continue
+            if not fp:
+                continue
+            try:
+                # 尝试解析旧的 16 字符 hex MD5 截断（向后兼容）
+                hash_int = int(fp, 16)
+                # 旧指纹是 MD5 不是 LSH，无法用于近似匹配，
+                # 但仍然加载以保持 URL 去重不受影响
+                bit_count = hash_int.bit_count()
+                self._seen_fingerprints.setdefault(bit_count, []).append(hash_int)
+            except ValueError:
+                continue

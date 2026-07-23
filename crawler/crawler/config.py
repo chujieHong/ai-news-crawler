@@ -66,7 +66,13 @@ class InterestsConfig(BaseModel):
 
 
 class NotificationChannel(BaseModel):
-    """单个通知渠道配置。"""
+    """单个通知渠道配置。
+
+    使用 model_config extra="allow" 允许 YAML 中的渠道专用字段
+    （如 bot_token, chat_id, webhook_url, send_key, secret 等）透传。
+    """
+    model_config = {"extra": "allow"}
+
     name: str
     enabled: bool = False
     type: str = "console"

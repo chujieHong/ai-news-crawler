@@ -73,15 +73,46 @@ class ArticleRepository:
         return [self._row_to_article(r) for r in rows]
 
     def search(self, query: str, limit: int = 20) -> list[Article]:
-        """全文搜索（使用 FTS5）。"""
-        rows = self.conn.execute(
-            """SELECT a.* FROM articles a
-               JOIN articles_fts fts ON a.id = fts.rowid
-               WHERE articles_fts MATCH ?
-               ORDER BY rank LIMIT ?""",
-            (query, limit),
-        ).fetchall()
+        """全文搜索（使用 FTS5）。
+
+        对用户输入做安全转义，防止 FTS5 特殊字符（如 \", *, AND, OR）
+        被误解析为查询语法导致报错。
+        """
+        safe_query = self._sanitize_fts5_query(query)
+        try:
+            rows = self.conn.execute(
+                """SELECT a.* FROM articles a
+                   JOIN articles_fts fts ON a.id = fts.rowid
+                   WHERE articles_fts MATCH ?
+                   ORDER BY rank LIMIT ?""",
+                (safe_query, limit),
+            ).fetchall()
+        except Exception:
+            # FTS5 查询失败时退化为 LIKE 搜索
+            like_pattern = f"%{query}%"
+            rows = self.conn.execute(
+                """SELECT * FROM articles
+                   WHERE title LIKE ? OR content_text LIKE ?
+                   ORDER BY fetched_at DESC LIMIT ?""",
+                (like_pattern, like_pattern, limit),
+            ).fetchall()
         return [self._row_to_article(r) for r in rows]
+
+    @staticmethod
+    def _sanitize_fts5_query(query: str) -> str:
+        """将用户输入转为安全的 FTS5 查询。
+
+        策略：拆词 → 双引号包裹 → AND 连接。
+        FTS5 中双引号内的内容被视为字面量，不受特殊语法干扰。
+        """
+        import re
+        # 提取所有单词（中文字符 + 字母数字）
+        words = re.findall(r"[一-鿿]|[A-Za-z0-9]+", query)
+        if not words:
+            # 如果没有任何可搜索的 token，返回一个安全的空匹配模式
+            return '""'
+        # 双引号包裹每个词，AND 连接
+        return " AND ".join(f'"{w}"' for w in words)
 
     def get_recent(self, hours: int = 24, limit: int = 50) -> list[Article]:
         """获取最近 N 小时的文章。"""
