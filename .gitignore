@@ -1,0 +1,15 @@
+# Claude & IDE config
+.claude/
+.claude-plugin/
+.playwright-mcp/
+
+# Project data & secrets
+crawler/data/
+crawler/.env
+
+# Python
+__pycache__/
+*.pyc
+
+# Images
+image.png
