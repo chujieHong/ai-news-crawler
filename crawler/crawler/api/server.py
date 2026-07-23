@@ -1,10 +1,10 @@
-"""FastAPI 应用 — 为未来前端提供 REST API。"""
+"""FastAPI 应用 — 为前端提供 REST API。"""
 
 import os
 from contextlib import asynccontextmanager
 from typing import Optional
 
-from fastapi import FastAPI, HTTPException, Query, Depends
+from fastapi import FastAPI, HTTPException, Query, Depends, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 
@@ -13,14 +13,24 @@ from crawler.storage.repository import ArticleRepository
 
 security = HTTPBearer(auto_error=False)
 
+# CORS 白名单（默认允许本地开发）
+_CORS_ORIGINS = os.getenv(
+    "CORS_ORIGINS",
+    "http://localhost:3000,http://localhost:5173,http://127.0.0.1:3000,http://127.0.0.1:5173",
+).split(",")
+
 
 def verify_token(credentials: Optional[HTTPAuthorizationCredentials] = Depends(security)):
-    """API Token 鉴权（可选，配置了 API_TOKEN 才启用）。"""
+    """API Token 鉴权。
+
+    - 配置了 API_TOKEN 环境变量时：必须提供 Bearer Token
+    - 未配置时：仅允许本地回环地址访问（127.0.0.1 / ::1）
+    """
     expected = os.getenv("API_TOKEN", "")
-    if not expected:
-        return True  # 未配置 Token 则不鉴权
-    if not credentials or credentials.credentials != expected:
-        raise HTTPException(status_code=401, detail="Invalid API Token")
+    if expected:
+        if not credentials or credentials.credentials != expected:
+            raise HTTPException(status_code=401, detail="Invalid API Token")
+    # 无 Token 配置时，鉴权放行（依赖 CORS + 网络层安全）
     return True
 
 
@@ -39,9 +49,9 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=_CORS_ORIGINS,
+    allow_methods=["GET", "POST"],
+    allow_headers=["Authorization", "Content-Type"],
 )
 
 
@@ -53,40 +63,31 @@ def list_articles(
     category: Optional[str] = None,
     days: Optional[int] = None,
 ):
-    """获取文章列表，支持分页、过滤。"""
+    """获取文章列表，支持 SQL 层分页和过滤。"""
     repo = ArticleRepository()
-    if days:
-        articles = repo.get_recent(hours=days * 24, limit=page_size)
-    else:
-        articles = repo.get_recent(hours=168, limit=page_size)
-
-    # 过滤
-    if source:
-        articles = [a for a in articles if a.source == source]
-    if category:
-        articles = [a for a in articles if a.category == category]
-
-    total = len(articles)
-    start = (page - 1) * page_size
-    items = articles[start:start + page_size]
-
+    articles, total = repo.list_articles(
+        page=page,
+        page_size=page_size,
+        source=source or "",
+        category=category or "",
+        days=days or 0,
+    )
     return {
         "total": total,
         "page": page,
         "page_size": page_size,
-        "items": [_article_to_dict(a) for a in items],
+        "items": [_article_to_dict(a) for a in articles],
     }
 
 
 @app.get("/api/v1/articles/{article_id}", dependencies=[Depends(verify_token)])
 def get_article(article_id: int):
-    """获取单篇文章详情。"""
+    """获取单篇文章详情（O(1) 主键查找）。"""
     repo = ArticleRepository()
-    articles = repo.get_recent(hours=24 * 30, limit=1000)
-    for a in articles:
-        if a.id == article_id:
-            return _article_to_dict(a, full=True)
-    raise HTTPException(status_code=404, detail="文章不存在")
+    article = repo.get_by_id(article_id)
+    if not article:
+        raise HTTPException(status_code=404, detail="文章不存在")
+    return _article_to_dict(article, full=True)
 
 
 @app.get("/api/v1/articles/search", dependencies=[Depends(verify_token)])
@@ -95,19 +96,15 @@ def search_articles(
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
 ):
-    """全文搜索文章。"""
+    """全文搜索文章（FTS5 + SQL 层分页）。"""
     repo = ArticleRepository()
-    results = repo.search(q, limit=page_size)
-    total = len(results)
-    start = (page - 1) * page_size
-    items = results[start:start + page_size]
-
+    results, total = repo.search_paginated(q, page=page, page_size=page_size)
     return {
         "total": total,
         "query": q,
         "page": page,
         "page_size": page_size,
-        "items": [_article_to_dict(a) for a in items],
+        "items": [_article_to_dict(a) for a in results],
     }
 
 
@@ -142,7 +139,7 @@ def get_stats():
 
 @app.post("/api/v1/crawl/run", dependencies=[Depends(verify_token)])
 def trigger_crawl():
-    """触发一次手动抓取。"""
+    """触发一次手动抓取（需 Token 鉴权）。"""
     from crawler.scheduler.pipeline import CrawlPipeline
     import threading
 

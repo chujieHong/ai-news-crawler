@@ -64,6 +64,13 @@ class ArticleRepository:
         ).fetchone()
         return self._row_to_article(row) if row else None
 
+    def get_by_id(self, article_id: int) -> Optional[Article]:
+        """通过 ID 查找文章。"""
+        row = self.conn.execute(
+            "SELECT * FROM articles WHERE id = ?", (article_id,)
+        ).fetchone()
+        return self._row_to_article(row) if row else None
+
     def get_unprocessed(self, limit: int = 50) -> list[Article]:
         """获取尚未处理（未摘要）的文章。"""
         rows = self.conn.execute(
@@ -124,6 +131,94 @@ class ArticleRepository:
             (f"-{hours} hours", limit),
         ).fetchall()
         return [self._row_to_article(r) for r in rows]
+
+    def list_articles(
+        self,
+        page: int = 1,
+        page_size: int = 20,
+        source: str = "",
+        category: str = "",
+        days: int = 0,
+    ) -> tuple[list[Article], int]:
+        """分页查询文章，支持按来源、分类、天数过滤。SQL 层分页。
+
+        Returns:
+            (articles, total_count)
+        """
+        conditions = []
+        params = []
+
+        if source:
+            conditions.append("source = ?")
+            params.append(source)
+        if category:
+            conditions.append("category = ?")
+            params.append(category)
+        if days and days > 0:
+            conditions.append("fetched_at >= datetime('now', ?)")
+            params.append(f"-{days} days")
+
+        where = "WHERE " + " AND ".join(conditions) if conditions else ""
+
+        # 总数
+        total = self.conn.execute(
+            f"SELECT COUNT(*) FROM articles {where}", params
+        ).fetchone()[0]
+
+        # 分页数据
+        offset = (page - 1) * page_size
+        rows = self.conn.execute(
+            f"""SELECT * FROM articles {where}
+               ORDER BY published DESC NULLS LAST, fetched_at DESC
+               LIMIT ? OFFSET ?""",
+            params + [page_size, offset],
+        ).fetchall()
+
+        return [self._row_to_article(r) for r in rows], total
+
+    def search_paginated(
+        self, query: str, page: int = 1, page_size: int = 20
+    ) -> tuple[list[Article], int]:
+        """分页全文搜索。
+
+        Returns:
+            (articles, total_count)
+        """
+        safe_query = self._sanitize_fts5_query(query)
+        offset = (page - 1) * page_size
+
+        try:
+            total_row = self.conn.execute(
+                """SELECT COUNT(*) FROM articles a
+                   JOIN articles_fts fts ON a.id = fts.rowid
+                   WHERE articles_fts MATCH ?""",
+                (safe_query,),
+            ).fetchone()
+            total = total_row[0] if total_row else 0
+
+            rows = self.conn.execute(
+                """SELECT a.* FROM articles a
+                   JOIN articles_fts fts ON a.id = fts.rowid
+                   WHERE articles_fts MATCH ?
+                   ORDER BY rank LIMIT ? OFFSET ?""",
+                (safe_query, page_size, offset),
+            ).fetchall()
+        except Exception:
+            # FTS5 查询失败回退 LIKE
+            like = f"%{query}%"
+            total = self.conn.execute(
+                """SELECT COUNT(*) FROM articles
+                   WHERE title LIKE ? OR content_text LIKE ?""",
+                (like, like),
+            ).fetchone()[0]
+            rows = self.conn.execute(
+                """SELECT * FROM articles
+                   WHERE title LIKE ? OR content_text LIKE ?
+                   ORDER BY fetched_at DESC LIMIT ? OFFSET ?""",
+                (like, like, page_size, offset),
+            ).fetchall()
+
+        return [self._row_to_article(r) for r in rows], total
 
     def get_all_urls_and_fingerprints(self) -> tuple[list[str], list[str]]:
         """获取所有已存储的 URL 和指纹，用于初始化去重器。"""

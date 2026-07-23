@@ -72,8 +72,14 @@ class CrawlPipeline:
             exclude_patterns=self.config.interests.keywords_exclude,
         )
 
-        # LLM 客户端
-        self.llm = LLMClient(self.config.llm.model_dump() if hasattr(self.config.llm, 'model_dump') else {})
+        # LLM 客户端 — 显式构建配置字典
+        llm_cfg = {
+            "provider_order": self.config.llm.provider_order,
+            "deepseek": self.config.llm.deepseek.model_dump(),
+            "volcengine": self.config.llm.volcengine.model_dump(),
+            "timeout": self.config.llm.deepseek.timeout,
+        }
+        self.llm = LLMClient(llm_cfg)
 
         # LLM 评分
         self.llm_filter = LLMFilter(
@@ -86,9 +92,9 @@ class CrawlPipeline:
         self.summarizer = Summarizer(llm_client=self.llm)
 
         # 排序器
-        source_weights = {}
+        self.source_weights = {}
         for s in load_sources():
-            source_weights[s["name"]] = s.get("weight", 1)
+            self.source_weights[s["name"]] = s.get("weight", 1)
         self.ranker = Ranker()
 
         # 通知器列表
@@ -191,6 +197,10 @@ class CrawlPipeline:
                 logger.warning(f"摘要生成失败: {e}")
 
             processed.append(article)
+
+        # 4.5. 综合排序
+        if processed and self.source_weights:
+            processed = self.ranker.rank(processed, self.source_weights)
 
         # 5. 存入数据库
         saved_ids = []
