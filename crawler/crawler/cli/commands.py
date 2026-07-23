@@ -193,6 +193,82 @@ def query(query, max):
     console.print()
 
 
+@click.command()
+@click.option("--source", "-s", help="仅查看指定来源的指标")
+@click.option("--reset", is_flag=True, help="重置所有指标")
+def metrics(source, reset):
+    """查看抓取监控指标"""
+
+    from crawler.monitor.metrics import MetricsCollector
+    from crawler.config import Config
+
+    cfg = Config.load()
+    mc = MetricsCollector(
+        file_path=cfg.monitor.metrics_file,
+        retention_hours=cfg.monitor.retention_hours,
+    )
+
+    if reset:
+        mc.reset()
+        console.print("[green]指标已重置[/]")
+        return
+
+    if source:
+        stats = mc.get_source_stats(source)
+        if not stats:
+            console.print(f"[yellow]未找到来源:[/] {source}")
+            return
+        console.print(f"[bold]来源指标: {source}[/bold]")
+        console.print(f"  请求数:     {stats['requests']}")
+        console.print(f"  成功:       {stats['success']}")
+        console.print(f"  失败:       {stats['failure']}")
+        console.print(f"  成功率:     {stats['success_rate']}%")
+        console.print(f"  平均延迟:   {stats['avg_latency_ms']}ms")
+        console.print(f"  发现文章:   {stats['articles_found']}")
+        console.print(f"  最后运行:   {stats['last_run']}")
+        if stats.get('last_error'):
+            console.print(f"  最后错误:   [red]{stats['last_error']}[/red]")
+        return
+
+    summary = mc.get_summary()
+    console.print("[bold]抓取指标统计[/bold]\n")
+    console.print(f"  总请求数:     {summary['total_requests']}")
+    console.print(f"  成功数:       {summary['success_count']}")
+    console.print(f"  失败数:       {summary['failure_count']}")
+    console.print(f"  成功率:       [{'green' if summary['success_rate'] > 80 else 'yellow' if summary['success_rate'] > 50 else 'red'}]{summary['success_rate']}%[/]")
+    console.print(f"  平均延迟:     {summary['avg_latency_ms']}ms")
+    console.print(f"  来源数:       {summary['source_count']}")
+    console.print(f"  总发现文章数: {summary['total_articles_found']}")
+
+    last_hour = summary.get('last_hour')
+    if last_hour:
+        console.print(f"\n[bold]最近一小时:[/]")
+        hr_success = last_hour['success']
+        hr_total = last_hour['requests']
+        hr_rate = round(hr_success / hr_total * 100, 1) if hr_total > 0 else 0
+        console.print(f"  请求: {hr_total}, 成功率: {hr_rate}%, 文章: {last_hour.get('articles', 0)}")
+
+    # 按来源列出
+    source_stats = mc.get_all_source_stats()
+    if source_stats:
+        table = Table(title="各来源指标")
+        table.add_column("来源", style="cyan")
+        table.add_column("请求")
+        table.add_column("成功率", justify="right")
+        table.add_column("延迟", justify="right")
+        table.add_column("文章", justify="right")
+        for name, stats in sorted(source_stats.items()):
+            table.add_row(
+                name,
+                str(stats['requests']),
+                f"{stats['success_rate']}%",
+                f"{stats['avg_latency_ms']}ms",
+                str(stats['articles_found']),
+            )
+        console.print()
+        console.print(table)
+
+
 @click.command(name="config")
 @click.argument("action", type=click.Choice(["show", "sources", "notifications"]))
 def config_cmd(action):

@@ -48,6 +48,18 @@ class FilterConfig(BaseModel):
     dedup_method: str = "url_simhash"
 
 
+class ProxyConfig(BaseModel):
+    """代理池配置。"""
+    enabled: bool = False
+    proxy_list: list[str] = Field(default_factory=list)  # 静态代理列表
+    fetch_url: str = ""                                  # 动态代理API
+    test_url: str = "https://httpbin.org/ip"
+    test_timeout: int = 5
+    blacklist_seconds: int = 60
+    max_retries: int = 3
+    browser_proxy: str = ""                              # Playwright 浏览器代理
+
+
 class CrawlerConfig(BaseModel):
     """爬虫行为配置。"""
     request_delay: float = 2.0
@@ -56,6 +68,7 @@ class CrawlerConfig(BaseModel):
     max_retries: int = 3
     retry_backoff: float = 5.0
     dynamic_fallback: bool = True
+    proxy: ProxyConfig = Field(default_factory=ProxyConfig)
 
 
 class InterestsConfig(BaseModel):
@@ -85,6 +98,14 @@ class NotificationsConfig(BaseModel):
     channels: list[NotificationChannel] = Field(default_factory=list)
 
 
+class MonitorConfig(BaseModel):
+    """监控指标配置。"""
+    enabled: bool = True
+    metrics_file: str = "./data/metrics.json"
+    # 保留最近 N 小时的逐小时明细
+    retention_hours: int = 168  # 7 天
+
+
 class Config(BaseModel):
     """应用全局配置。"""
     app_name: str = "AI News Monitor"
@@ -92,6 +113,7 @@ class Config(BaseModel):
     log_level: str = "INFO"
 
     crawler: CrawlerConfig = Field(default_factory=CrawlerConfig)
+    monitor: MonitorConfig = Field(default_factory=MonitorConfig)
     interests: InterestsConfig = Field(default_factory=InterestsConfig)
     llm: LLMConfig = Field(default_factory=LLMConfig)
     filter: FilterConfig = Field(default_factory=FilterConfig)
@@ -143,6 +165,7 @@ class Config(BaseModel):
             "llm": "llm",
             "filter": "filter",
             "notifications": "notifications",
+            "monitor": "monitor",
         }
         for target_key, source_key in section_map.items():
             if source_key in raw:

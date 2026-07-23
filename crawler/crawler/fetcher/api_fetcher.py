@@ -7,17 +7,20 @@
 
 import httpx
 from datetime import datetime
+from typing import Optional
 
 from crawler.constants import DEFAULT_USER_AGENT
 from crawler.fetcher.base import BaseFetcher
+from crawler.fetcher.proxy import ProxyManager
 from crawler.storage.models import Article, CrawlSource
 
 
 class ApiFetcher(BaseFetcher):
     """通用 JSON API 轮询器，适用于 HackerNews、B站、Dev.to 等 API。"""
 
-    def __init__(self, timeout: int = 30):
+    def __init__(self, timeout: int = 30, proxy_manager: Optional[ProxyManager] = None):
         self.timeout = timeout
+        self.proxy_manager = proxy_manager
 
     def fetch(self, source: CrawlSource) -> list[Article]:
         params = source.api_params or {}
@@ -72,9 +75,17 @@ class ApiFetcher(BaseFetcher):
         if isinstance(custom_headers, dict):
             headers.update(custom_headers)
 
-        with httpx.Client(timeout=self.timeout, follow_redirects=True) as client:
+        # 代理支持
+        client_kwargs = {"timeout": self.timeout, "follow_redirects": True}
+        proxy = self.proxy_manager.get_proxy() if self.proxy_manager else None
+        if proxy:
+            client_kwargs["proxies"] = {"all://": proxy}
+
+        with httpx.Client(**client_kwargs) as client:
             resp = client.get(url, headers=headers, params=params.get("query_params"))
             resp.raise_for_status()
+            if proxy:
+                self.proxy_manager.report_success(proxy)
             return resp.json()
 
     def _parse_item(self, item: dict, source: CrawlSource) -> Article | None:

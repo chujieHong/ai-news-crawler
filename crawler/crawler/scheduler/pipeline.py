@@ -1,12 +1,14 @@
 """完整抓取流水线编排 — 抓取→解析→过滤→摘要→存储→通知。"""
 
 import logging
+import time
 from datetime import datetime
 from typing import Optional
 
 from crawler.config import Config, load_sources
 from crawler.fetcher.api_fetcher import ApiFetcher
 from crawler.fetcher.dynamic_fetcher import DynamicFetcher
+from crawler.fetcher.proxy import ProxyManager
 from crawler.fetcher.rss_fetcher import RssFetcher
 from crawler.fetcher.web_fetcher import WebFetcher
 from crawler.filter.deduplicator import Deduplicator
@@ -16,6 +18,7 @@ from crawler.llm.client import LLMClient
 from crawler.aggregator.summarizer import Summarizer
 from crawler.aggregator.digest_builder import DigestBuilder
 from crawler.aggregator.ranker import Ranker
+from crawler.monitor.metrics import MetricsCollector
 from crawler.notifier.console_notifier import ConsoleNotifier
 from crawler.notifier.dingtalk_notifier import DingTalkNotifier
 from crawler.notifier.telegram_notifier import TelegramNotifier
@@ -44,13 +47,41 @@ class CrawlPipeline:
         self.article_repo = ArticleRepository()
         self.digest_repo = DigestRepository()
 
-        # 抓取器
+        # 代理池
         c = self.config.crawler
+        self.proxy_manager: Optional[ProxyManager] = None
+        if c.proxy.enabled:
+            proxy_dict = c.proxy.model_dump()
+            # Pydantic 字段 proxy_list，兼容 YAML 的 list 键
+            self.proxy_manager = ProxyManager.from_config(proxy_dict)
+            if self.proxy_manager.total_count > 0:
+                logger.info(f"代理池已加载: {self.proxy_manager.total_count} 个代理")
+            else:
+                logger.warning("代理池配置为启用但未找到代理，将使用直连")
+                self.proxy_manager = None
+
+        # 监控指标
+        mc = self.config.monitor
+        self.metrics = MetricsCollector(
+            file_path=str(mc.metrics_file) if mc.metrics_file else "./data/metrics.json",
+            retention_hours=mc.retention_hours,
+        ) if mc.enabled else None
+
+        # 抓取器
         self.fetchers = {
-            SourceType.RSS: RssFetcher(),
-            SourceType.WEB: WebFetcher(timeout=c.timeout, max_retries=c.max_retries),
-            SourceType.DYNAMIC: DynamicFetcher(timeout=c.timeout * 1000),
-            SourceType.API: ApiFetcher(timeout=c.timeout),
+            SourceType.RSS: RssFetcher(
+                timeout=c.timeout, proxy_manager=self.proxy_manager,
+            ),
+            SourceType.WEB: WebFetcher(
+                timeout=c.timeout, max_retries=c.max_retries, proxy_manager=self.proxy_manager,
+            ),
+            SourceType.DYNAMIC: DynamicFetcher(
+                timeout=c.timeout * 1000, proxy_manager=self.proxy_manager,
+                browser_proxy=c.proxy.browser_proxy if c.proxy.enabled else "",
+            ),
+            SourceType.API: ApiFetcher(
+                timeout=c.timeout, proxy_manager=self.proxy_manager,
+            ),
         }
 
         # 解析器
@@ -126,20 +157,26 @@ class CrawlPipeline:
         """对单个数据源执行完整流水线。"""
         logger.info(f"开始处理: {source.name} ({source.url})")
 
+        start_time = time.time()
+        articles_count = 0
+
         # 1. 抓取
         fetcher = self.fetchers.get(source.type)
         if not fetcher:
             logger.warning(f"不支持的源类型: {source.type}")
+            self._record_metrics(source.name, False, 0, error="不支持的源类型")
             return 0
 
         try:
             raw_articles = fetcher.fetch(source)
         except Exception as e:
             logger.error(f"抓取失败 {source.name}: {e}")
+            self._record_metrics(source.name, False, _elapsed_ms(start_time), error=str(e))
             return 0
 
         if not raw_articles:
             logger.info(f"{source.name}: 无新内容")
+            self._record_metrics(source.name, True, _elapsed_ms(start_time))
             return 0
 
         # 2. 解析
@@ -221,7 +258,9 @@ class CrawlPipeline:
                 logger.error(f"存储失败: {e}")
 
         logger.info(f"{source.name}: 完成 {len(saved_ids)}/{len(processed)} 篇")
-        return len(saved_ids)
+        articles_count = len(saved_ids)
+        self._record_metrics(source.name, True, _elapsed_ms(start_time), articles_count)
+        return articles_count
 
     def run_all(self, source_list: Optional[list[CrawlSource]] = None) -> int:
         """执行所有启用的数据源。"""
@@ -258,3 +297,21 @@ class CrawlPipeline:
                 notifier.send_digest(digest)
             except Exception as e:
                 logger.error(f"日报发送失败 ({notifier.get_name()}): {e}")
+
+    # ------------------------------------------------------------------
+    # 内部方法
+    # ------------------------------------------------------------------
+
+    def _record_metrics(self, source: str, success: bool, latency_ms: float,
+                        articles_count: int = 0, error: str = ""):
+        """记录抓取指标。"""
+        if self.metrics:
+            self.metrics.record_request(
+                source=source, success=success, latency_ms=latency_ms,
+                articles_count=articles_count, error=error,
+            )
+
+
+def _elapsed_ms(start_time: float) -> float:
+    """计算从 start_time 到现在的毫秒数。"""
+    return (time.time() - start_time) * 1000

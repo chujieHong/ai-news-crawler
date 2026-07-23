@@ -4,26 +4,36 @@ from datetime import datetime
 from typing import Optional
 
 import feedparser
+import httpx
 from bs4 import BeautifulSoup
 
 from crawler.constants import DEFAULT_USER_AGENT
 from crawler.fetcher.base import BaseFetcher
+from crawler.fetcher.proxy import ProxyManager
 from crawler.storage.models import Article, CrawlSource
 
 
 class RssFetcher(BaseFetcher):
     """抓取 RSS/Atom 订阅源，返回文章列表。"""
 
-    def __init__(self, timeout: int = 30):
+    def __init__(self, timeout: int = 30, proxy_manager: Optional[ProxyManager] = None):
         self.timeout = timeout
+        self.proxy_manager = proxy_manager
+        self._http = httpx.Client(timeout=timeout, follow_redirects=True,
+                                   headers={"User-Agent": DEFAULT_USER_AGENT})
 
     def fetch(self, source: CrawlSource) -> list[Article]:
-        # feedparser 6.x 不支持 timeout 参数，用 httpx 先抓取再解析
-        import httpx
         try:
-            resp = httpx.get(source.url, headers={"User-Agent": DEFAULT_USER_AGENT},
-                             timeout=self.timeout, follow_redirects=True)
+            proxy = self.proxy_manager.get_proxy() if self.proxy_manager else None
+            if proxy:
+                resp = httpx.get(source.url, headers={"User-Agent": DEFAULT_USER_AGENT},
+                                 timeout=self.timeout, follow_redirects=True,
+                                 proxies={"all://": proxy})
+            else:
+                resp = self._http.get(source.url)
             resp.raise_for_status()
+            if proxy and self.proxy_manager:
+                self.proxy_manager.report_success(proxy)
             feed = feedparser.parse(resp.content)
         except Exception as e:
             raise RuntimeError(f"RSS 抓取失败: {e}")
