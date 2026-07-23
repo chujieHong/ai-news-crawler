@@ -1,8 +1,12 @@
 """文章优先级排序器。"""
 
-from datetime import datetime, timezone
+import os
+from datetime import datetime, timedelta, timezone
 
 from crawler.storage.models import Article
+
+# 无时区信息的默认时区偏移（小时），可通过环境变量覆盖
+_DEFAULT_TZ_OFFSET_HOURS = int(os.getenv("DEFAULT_TZ_OFFSET_HOURS", "8"))
 
 
 class Ranker:
@@ -35,14 +39,11 @@ class Ranker:
 
     def _compute_score(self, article: Article, source_weights: dict[str, int]) -> float:
         """计算单个文章的综合得分。"""
-        # 新鲜度：发布时间越近越高
         freshness = self._freshness_score(article)
 
-        # 来源权重 (归一化到 0-1)
         sw = source_weights.get(article.source, 1)
         source_score = min(sw / 5.0, 1.0)
 
-        # 相关性评分 (LLM 评分或默认)
         relevance = article.relevance_score or 0.5
 
         return (
@@ -59,9 +60,9 @@ class Ranker:
         if not pub:
             return 0.3  # 无时间信息的默认值
 
+        # 无时区 → 使用配置的默认偏移
         if pub.tzinfo is None:
-            from datetime import timedelta
-            pub = pub.replace(tzinfo=timezone(timedelta(hours=8)))
+            pub = pub.replace(tzinfo=timezone(timedelta(hours=_DEFAULT_TZ_OFFSET_HOURS)))
 
         hours_ago = (now - pub).total_seconds() / 3600
         if hours_ago < 1:

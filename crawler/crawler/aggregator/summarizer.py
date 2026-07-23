@@ -5,7 +5,7 @@ import logging
 from typing import Optional
 
 from crawler.llm.client import LLMClient
-from crawler.llm.prompts import FILTER_PROMPT, KEYPOINTS_PROMPT, SUMMARY_PROMPT
+from crawler.llm.prompts import KEYPOINTS_PROMPT, SUMMARY_PROMPT
 from crawler.storage.models import Article
 
 logger = logging.getLogger(__name__)

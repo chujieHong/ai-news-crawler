@@ -1,4 +1,6 @@
-"""动态网页抓取器 — 使用 Playwright + Edge 渲染 JS 后抓取。"""
+"""动态网页抓取器 — 使用 Playwright + 浏览器渲染 JS 后抓取。"""
+
+import os
 
 from playwright.sync_api import sync_playwright
 
@@ -8,10 +10,15 @@ from crawler.storage.models import Article, CrawlSource
 
 
 class DynamicFetcher(BaseFetcher):
-    """使用 Playwright 驱动 Edge 浏览器抓取需要 JS 渲染的页面。"""
+    """使用 Playwright 驱动浏览器抓取需要 JS 渲染的页面。
+
+    浏览器渠道通过 BROWSER_CHANNEL 环境变量配置（默认 msedge），
+    设置为空字符串则使用 Playwright 内置 Chromium。
+    """
 
     def __init__(self, timeout: int = 30000):
         self.timeout = timeout
+        self.browser_channel = os.getenv("BROWSER_CHANNEL", "msedge") or None
 
     def fetch(self, source: CrawlSource) -> list[Article]:
         """打开页面，等待加载完成，返回 HTML。"""
@@ -29,12 +36,13 @@ class DynamicFetcher(BaseFetcher):
         ]
 
     def _fetch_dynamic(self, url: str, selectors: dict | None = None) -> str:
-        """启动 Edge 无头浏览器，获取渲染后的 HTML。"""
+        """启动无头浏览器，获取渲染后的 HTML。"""
+        launch_kwargs = {"headless": True}
+        if self.browser_channel:
+            launch_kwargs["channel"] = self.browser_channel
+
         with sync_playwright() as p:
-            browser = p.chromium.launch(
-                channel="msedge",
-                headless=True,
-            )
+            browser = p.chromium.launch(**launch_kwargs)
             page = browser.new_page()
             page.set_extra_http_headers({"User-Agent": DEFAULT_USER_AGENT})
 

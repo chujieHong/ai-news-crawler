@@ -2,6 +2,7 @@
 
 import json
 import logging
+import threading
 from typing import Optional
 
 from crawler.constants import STATE_FILE
@@ -10,10 +11,14 @@ logger = logging.getLogger(__name__)
 
 
 class SchedulerState:
-    """管理每个数据源的最后抓取游标，支持增量抓取。"""
+    """管理每个数据源的最后抓取游标，支持增量抓取。
+
+    线程安全：所有写操作通过 threading.Lock 序列化。
+    """
 
     def __init__(self, state_file: Optional[str] = None):
         self.state_file = state_file or str(STATE_FILE)
+        self._lock = threading.Lock()
         self._data: dict = self._load()
 
     def _load(self) -> dict:
@@ -24,8 +29,9 @@ class SchedulerState:
             return {"cursors": {}, "last_runs": {}}
 
     def _save(self):
-        with open(self.state_file, "w", encoding="utf-8") as f:
-            json.dump(self._data, f, ensure_ascii=False, indent=2)
+        with self._lock:
+            with open(self.state_file, "w", encoding="utf-8") as f:
+                json.dump(self._data, f, ensure_ascii=False, indent=2)
 
     def get_cursor(self, source_name: str) -> str:
         """获取某来源的游标（最后一条已抓取文章的标识）。"""

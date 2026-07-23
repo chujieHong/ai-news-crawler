@@ -4,6 +4,7 @@ from datetime import datetime
 from typing import Optional
 
 import feedparser
+from bs4 import BeautifulSoup
 
 from crawler.constants import DEFAULT_USER_AGENT
 from crawler.fetcher.base import BaseFetcher
@@ -13,10 +14,14 @@ from crawler.storage.models import Article, CrawlSource
 class RssFetcher(BaseFetcher):
     """抓取 RSS/Atom 订阅源，返回文章列表。"""
 
+    def __init__(self, timeout: int = 30):
+        self.timeout = timeout
+
     def fetch(self, source: CrawlSource) -> list[Article]:
         feed = feedparser.parse(
             source.url,
             agent=DEFAULT_USER_AGENT,
+            timeout=self.timeout,
         )
 
         if feed.bozo and not feed.entries:
@@ -28,7 +33,7 @@ class RssFetcher(BaseFetcher):
             try:
                 article = self._entry_to_article(entry, source)
                 articles.append(article)
-            except Exception as e:
+            except Exception:
                 # 单条解析失败跳过，不影响其他条目
                 continue
 
@@ -72,8 +77,13 @@ class RssFetcher(BaseFetcher):
 
     @staticmethod
     def _html_to_text(html: str) -> str:
-        """简易 HTML 转纯文本（仅用于 RSS 内容摘要）。"""
-        import re
-        text = re.sub(r"<[^>]+>", "", html)
-        text = re.sub(r"\s+", " ", text)
-        return text.strip()
+        """HTML 转纯文本（使用 BS4 处理实体和标签）。"""
+        try:
+            soup = BeautifulSoup(html, "lxml")
+            return soup.get_text(separator=" ", strip=True)
+        except Exception:
+            # BS4 失败时回退到简单正则
+            import re
+            text = re.sub(r"<[^>]+>", "", html)
+            text = re.sub(r"\s+", " ", text)
+            return text.strip()

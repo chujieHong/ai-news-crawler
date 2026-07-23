@@ -31,12 +31,24 @@ SOURCE_TYPES = {
     "api": "JSON API 接口",
 }
 
-# 文章状态
+# 文章状态（规范定义在 models.py，此处保留向后兼容）
+# 新代码请使用: from crawler.storage.models import ArticleStatus
 class ArticleStatus:
     NEW = "new"
     SUMMARIZED = "summarized"
     SENT = "sent"
     FAILED = "failed"
+
+# ---------------------------------------------------------------------------
+# 内容处理默认截断值（可被 config.yaml 覆盖）
+# ---------------------------------------------------------------------------
+DEFAULT_TRUNCATION = {
+    "content_for_scoring": 800,     # LLM 评分时截取的文章长度
+    "content_for_summary": 3000,    # LLM 摘要时截取的文章长度
+    "content_for_keypoints": 3000,  # 关键点提取时截取的长度
+    "rss_content_max": 10000,       # RSS 内容最大保留长度
+    "digest_article_preview": 100,  # 日报中每篇文章预览长度
+}
 
 # 默认 User-Agent
 DEFAULT_USER_AGENT = (

@@ -13,7 +13,7 @@ from typing import Optional
 class Deduplicator:
     """文章去重，支持 URL 和内容指纹两种方式。"""
 
-    def __init__(self, method: str = "url_simhash", simhash_threshold: int = 3):
+    def __init__(self, method: str = "url_simhash", simhash_threshold: int = 8):
         """
         Args:
             method: 去重方式
