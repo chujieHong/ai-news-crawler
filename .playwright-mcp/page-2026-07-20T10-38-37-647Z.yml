@@ -1,0 +1,1345 @@
+- generic [ref=e2]:
+  - generic [ref=e3]:
+    - link "Skip to content" [ref=e4] [cursor=pointer]:
+      - /url: "#start-of-content"
+    - banner [ref=e6]:
+      - heading "Navigation Menu" [level=2] [ref=e7]
+      - generic [ref=e8]:
+        - link "Homepage" [ref=e10] [cursor=pointer]:
+          - /url: /
+        - generic [ref=e13]:
+          - navigation "Global" [ref=e16]:
+            - list [ref=e17]:
+              - listitem [ref=e18]:
+                - button "Platform" [ref=e20] [cursor=pointer]
+              - listitem [ref=e23]:
+                - button "Solutions" [ref=e25] [cursor=pointer]
+              - listitem [ref=e28]:
+                - button "Resources" [ref=e30] [cursor=pointer]
+              - listitem [ref=e33]:
+                - button "Open Source" [ref=e35] [cursor=pointer]
+              - listitem [ref=e38]:
+                - button "Enterprise" [ref=e40] [cursor=pointer]
+              - listitem [ref=e43]:
+                - link "Pricing" [ref=e44] [cursor=pointer]:
+                  - /url: https://github.com/pricing
+          - generic [ref=e46]:
+            - button "Search or jump to…" [ref=e49] [cursor=pointer]
+            - link "Sign in" [ref=e54] [cursor=pointer]:
+              - /url: /login?return_to=https%3A%2F%2Fgithub.com%2FshareAI-lab%2Flearn-claude-code%2Ftree%2Fmain
+            - link "Sign up" [ref=e55] [cursor=pointer]:
+              - /url: /signup?ref_cta=Sign+up&ref_loc=header+logged+out&ref_page=%2F%3Cuser-name%3E%2F%3Crepo-name%3E&source=header-repo&source_repo=shareAI-lab%2Flearn-claude-code
+            - button "Appearance settings" [ref=e58] [cursor=pointer]
+  - main [ref=e62]:
+    - generic [ref=e63]:
+      - generic [ref=e64]:
+        - generic [ref=e66]:
+          - link "shareAI-lab" [ref=e70] [cursor=pointer]:
+            - /url: /shareAI-lab
+          - generic [ref=e71]: /
+          - strong [ref=e72]:
+            - link "learn-claude-code" [ref=e73] [cursor=pointer]:
+              - /url: /shareAI-lab/learn-claude-code
+          - generic [ref=e74]: Public
+        - generic [ref=e75]:
+          - list:
+            - listitem [ref=e76]:
+              - link "You must be signed in to change notification settings" [ref=e77] [cursor=pointer]:
+                - /url: /login?return_to=%2FshareAI-lab%2Flearn-claude-code
+                - text: Notifications
+            - listitem [ref=e80]:
+              - link "Fork 11.6k" [ref=e81] [cursor=pointer]:
+                - /url: /login?return_to=%2FshareAI-lab%2Flearn-claude-code
+                - text: Fork
+                - generic "11,638" [ref=e84]: 11.6k
+            - listitem [ref=e85]:
+              - link "You must be signed in to star a repository" [ref=e87] [cursor=pointer]:
+                - /url: /login?return_to=%2FshareAI-lab%2Flearn-claude-code
+                - text: Star
+                - generic "71632 users starred this repository" [ref=e90]: 71.6k
+      - navigation "Repository" [ref=e91]:
+        - list [ref=e92]:
+          - listitem [ref=e93]:
+            - link "Code" [ref=e94] [cursor=pointer]:
+              - /url: /shareAI-lab/learn-claude-code
+          - listitem [ref=e98]:
+            - link "Issues 35" [ref=e99] [cursor=pointer]:
+              - /url: /shareAI-lab/learn-claude-code/issues
+              - generic [ref=e103]: Issues
+              - generic "35" [ref=e104]
+          - listitem [ref=e105]:
+            - link "Pull requests 33" [ref=e106] [cursor=pointer]:
+              - /url: /shareAI-lab/learn-claude-code/pulls
+              - generic [ref=e109]: Pull requests
+              - generic "33" [ref=e110]
+          - listitem [ref=e111]:
+            - link "Actions" [ref=e112] [cursor=pointer]:
+              - /url: /shareAI-lab/learn-claude-code/actions
+          - listitem [ref=e116]:
+            - link "Projects" [ref=e117] [cursor=pointer]:
+              - /url: /shareAI-lab/learn-claude-code/projects
+          - listitem [ref=e121]:
+            - link "Security and quality" [ref=e122] [cursor=pointer]:
+              - /url: /shareAI-lab/learn-claude-code/security
+          - listitem [ref=e126]:
+            - link "Insights" [ref=e127] [cursor=pointer]:
+              - /url: /shareAI-lab/learn-claude-code/pulse
+    - generic [ref=e143]:
+      - heading "shareAI-lab/learn-claude-code" [level=1] [ref=e145]
+      - generic [ref=e146]:
+        - generic [ref=e149]:
+          - generic [ref=e150]:
+            - generic [ref=e151]:
+              - button "main branch" [ref=e153] [cursor=pointer]:
+                - generic [ref=e154]: main
+              - generic [ref=e162]:
+                - link "Go to Branches page" [ref=e163] [cursor=pointer]:
+                  - /url: /shareAI-lab/learn-claude-code/branches
+                - link "Go to Tags page" [ref=e166] [cursor=pointer]:
+                  - /url: /shareAI-lab/learn-claude-code/tags
+            - generic [ref=e169]:
+              - combobox "Go to file" [ref=e177]
+              - button "Code" [ref=e178] [cursor=pointer]
+          - generic [ref=e181]:
+            - generic [ref=e182]:
+              - heading "Folders and files" [level=2] [ref=e183]
+              - table "Folders and files" [ref=e184]:
+                - rowgroup:
+                  - row "Name Last commit message Last commit date":
+                    - columnheader "Name"
+                    - columnheader "Last commit message"
+                    - columnheader "Last commit date"
+                - rowgroup [ref=e185]:
+                  - row [ref=e186]:
+                    - 'cell "Latest commit Bill-Billion commits by Bill-Billion Merge pull request #433 from Bill-Billion/codex/update-env-models Open commit details failure Commit a9cafe9 · Jun 27, 20263 weeks ago History 145 Commits" [ref=e187]':
+                      - generic [ref=e188]:
+                        - heading "Latest commit" [level=2] [ref=e189]
+                        - generic [ref=e190]:
+                          - generic [ref=e192]:
+                            - link [ref=e193] [cursor=pointer]:
+                              - /url: /Bill-Billion
+                              - img "Bill-Billion" [ref=e194]
+                            - link "commits by Bill-Billion" [ref=e195] [cursor=pointer]:
+                              - /url: /shareAI-lab/learn-claude-code/commits?author=Bill-Billion
+                              - text: Bill-Billion
+                          - generic [ref=e196]:
+                            - generic [ref=e198]:
+                              - link "Merge pull request" [ref=e199] [cursor=pointer]:
+                                - /url: /shareAI-lab/learn-claude-code/commit/a9cafe953aa714f9cb1171f217d96bd2734bbcc7
+                              - link "#433" [ref=e200] [cursor=pointer]:
+                                - /url: https://github.com/shareAI-lab/learn-claude-code/pull/433
+                              - link "from Bill-Billion/codex/update-env-models" [ref=e201] [cursor=pointer]:
+                                - /url: /shareAI-lab/learn-claude-code/commit/a9cafe953aa714f9cb1171f217d96bd2734bbcc7
+                            - button "Open commit details" [ref=e202] [cursor=pointer]
+                            - button "failure" [ref=e205] [cursor=pointer]
+                        - generic [ref=e208]:
+                          - generic [ref=e210]:
+                            - link "Commit a9cafe9" [ref=e211] [cursor=pointer]:
+                              - /url: /shareAI-lab/learn-claude-code/commit/a9cafe953aa714f9cb1171f217d96bd2734bbcc7
+                              - text: a9cafe9
+                            - text: ·
+                            - generic "Jun 27, 2026, 03:36 GMT+8" [ref=e212]: Jun 27, 20263 weeks ago
+                          - generic [ref=e213]:
+                            - heading "History" [level=2] [ref=e214]
+                            - link "145 Commits" [ref=e215] [cursor=pointer]:
+                              - /url: /shareAI-lab/learn-claude-code/commits/main/
+                  - row [ref=e218]:
+                    - cell [ref=e219]:
+                      - link ".github/workflows, (Directory)" [ref=e226] [cursor=pointer]:
+                        - /url: /shareAI-lab/learn-claude-code/tree/main/.github/workflows
+                        - text: .github/workflows
+                    - cell [ref=e227]:
+                      - 'link "fix: harden compaction pair handling" [ref=e230] [cursor=pointer]':
+                        - /url: /shareAI-lab/learn-claude-code/commit/99a1e52b36ac3589220f5e901184e090cfba1ae9
+                    - cell "Jun 7, 2026last month" [ref=e231]
+                  - row [ref=e233]:
+                    - cell [ref=e234]:
+                      - link "agents, (Directory)" [ref=e241] [cursor=pointer]:
+                        - /url: /shareAI-lab/learn-claude-code/tree/main/agents
+                        - text: agents
+                    - cell [ref=e242]:
+                      - generic [ref=e244]:
+                        - link "Merge pull request" [ref=e245] [cursor=pointer]:
+                          - /url: /shareAI-lab/learn-claude-code/commit/5c3328101f9ce660e3eac7d992368b37c68e44c7
+                        - link "#286" [ref=e246] [cursor=pointer]:
+                          - /url: https://github.com/shareAI-lab/learn-claude-code/pull/286
+                        - link "from 123456wda/fix/s09-s10-s11-missing-dev-nu…" [ref=e247] [cursor=pointer]:
+                          - /url: /shareAI-lab/learn-claude-code/commit/5c3328101f9ce660e3eac7d992368b37c68e44c7
+                    - cell "Jun 27, 20263 weeks ago" [ref=e248]
+                  - row [ref=e250]:
+                    - cell [ref=e251]:
+                      - link "docs, (Directory)" [ref=e258] [cursor=pointer]:
+                        - /url: /shareAI-lab/learn-claude-code/tree/main/docs
+                        - text: docs
+                    - cell [ref=e259]:
+                      - generic [ref=e261]:
+                        - link "Merge pull request" [ref=e262] [cursor=pointer]:
+                          - /url: /shareAI-lab/learn-claude-code/commit/939446d41232eb5407452971266b6fde08120b29
+                        - link "#245" [ref=e263] [cursor=pointer]:
+                          - /url: https://github.com/shareAI-lab/learn-claude-code/pull/245
+                        - link "from bansalkanav/main" [ref=e264] [cursor=pointer]:
+                          - /url: /shareAI-lab/learn-claude-code/commit/939446d41232eb5407452971266b6fde08120b29
+                    - cell "Jun 27, 20263 weeks ago" [ref=e265]
+                  - row [ref=e267]:
+                    - cell [ref=e268]:
+                      - link "s01_agent_loop, (Directory)" [ref=e275] [cursor=pointer]:
+                        - /url: /shareAI-lab/learn-claude-code/tree/main/s01_agent_loop
+                        - text: s01_agent_loop
+                    - cell [ref=e276]:
+                      - generic [ref=e278]:
+                        - link "Follow up PR" [ref=e279] [cursor=pointer]:
+                          - /url: /shareAI-lab/learn-claude-code/commit/1baf1aca5af439694cb3a1772c0b1ab44b482a01
+                        - link "#265" [ref=e280] [cursor=pointer]:
+                          - /url: https://github.com/shareAI-lab/learn-claude-code/pull/265
+                        - 'link ": refine chapters, diagrams, and add S20 (" [ref=e281] [cursor=pointer]':
+                          - /url: /shareAI-lab/learn-claude-code/commit/1baf1aca5af439694cb3a1772c0b1ab44b482a01
+                        - link "#283" [ref=e282] [cursor=pointer]:
+                          - /url: https://github.com/shareAI-lab/learn-claude-code/pull/283
+                        - link ")" [ref=e283] [cursor=pointer]:
+                          - /url: /shareAI-lab/learn-claude-code/commit/1baf1aca5af439694cb3a1772c0b1ab44b482a01
+                    - cell "May 20, 20262 months ago" [ref=e284]
+                  - row [ref=e286]:
+                    - cell [ref=e287]:
+                      - link "s02_tool_use, (Directory)" [ref=e294] [cursor=pointer]:
+                        - /url: /shareAI-lab/learn-claude-code/tree/main/s02_tool_use
+                        - text: s02_tool_use
+                    - cell [ref=e295]:
+                      - link "Fix subprocess output decoding in s02" [ref=e298] [cursor=pointer]:
+                        - /url: /shareAI-lab/learn-claude-code/commit/de4f09b12ba979eb44f1999d716dff67a88a950a
+                    - cell "May 25, 20262 months ago" [ref=e299]
+                  - row [ref=e301]:
+                    - cell [ref=e302]:
+                      - link "s03_permission, (Directory)" [ref=e309] [cursor=pointer]:
+                        - /url: /shareAI-lab/learn-claude-code/tree/main/s03_permission
+                        - text: s03_permission
+                    - cell [ref=e310]:
+                      - 'link "docs: fix s03 permission gate example" [ref=e313] [cursor=pointer]':
+                        - /url: /shareAI-lab/learn-claude-code/commit/4a329c958319998aeab19f698d398b7eb6479f10
+                    - cell "Jun 22, 2026last month" [ref=e314]
+                  - row [ref=e316]:
+                    - cell [ref=e317]:
+                      - link "s04_hooks, (Directory)" [ref=e324] [cursor=pointer]:
+                        - /url: /shareAI-lab/learn-claude-code/tree/main/s04_hooks
+                        - text: s04_hooks
+                    - cell [ref=e325]:
+                      - 'link "fix(s04): use early-continue idiom in problem code block" [ref=e328] [cursor=pointer]':
+                        - /url: /shareAI-lab/learn-claude-code/commit/6d4970977d19975517563207a98da9d36810d9d8
+                    - cell "May 29, 20262 months ago" [ref=e329]
+                  - row [ref=e331]:
+                    - cell [ref=e332]:
+                      - link "s05_todo_write, (Directory)" [ref=e339] [cursor=pointer]:
+                        - /url: /shareAI-lab/learn-claude-code/tree/main/s05_todo_write
+                        - text: s05_todo_write
+                    - cell [ref=e340]:
+                      - 'link "fix: handle todo_write string inputs for issue 340" [ref=e343] [cursor=pointer]':
+                        - /url: /shareAI-lab/learn-claude-code/commit/ee9a747e091f5cac49e541ba0dc748fe5a4124d3
+                    - cell "Jun 3, 2026last month" [ref=e344]
+                  - row [ref=e346]:
+                    - cell [ref=e347]:
+                      - link "s06_subagent, (Directory)" [ref=e354] [cursor=pointer]:
+                        - /url: /shareAI-lab/learn-claude-code/tree/main/s06_subagent
+                        - text: s06_subagent
+                    - cell [ref=e355]:
+                      - 'link "fix: handle todo_write string inputs for issue 340" [ref=e358] [cursor=pointer]':
+                        - /url: /shareAI-lab/learn-claude-code/commit/ee9a747e091f5cac49e541ba0dc748fe5a4124d3
+                    - cell "Jun 3, 2026last month" [ref=e359]
+                  - row [ref=e361]:
+                    - cell [ref=e362]:
+                      - link "s07_skill_loading, (Directory)" [ref=e369] [cursor=pointer]:
+                        - /url: /shareAI-lab/learn-claude-code/tree/main/s07_skill_loading
+                        - text: s07_skill_loading
+                    - cell [ref=e370]:
+                      - 'link "fix: handle todo_write string inputs for issue 340" [ref=e373] [cursor=pointer]':
+                        - /url: /shareAI-lab/learn-claude-code/commit/ee9a747e091f5cac49e541ba0dc748fe5a4124d3
+                    - cell "Jun 3, 2026last month" [ref=e374]
+                  - row [ref=e376]:
+                    - cell [ref=e377]:
+                      - link "s08_context_compact, (Directory)" [ref=e384] [cursor=pointer]:
+                        - /url: /shareAI-lab/learn-claude-code/tree/main/s08_context_compact
+                        - text: s08_context_compact
+                    - cell [ref=e385]:
+                      - generic [ref=e387]:
+                        - link "Merge pull request" [ref=e388] [cursor=pointer]:
+                          - /url: /shareAI-lab/learn-claude-code/commit/ef3e88eead3677778e3525bdfea69194a79cb507
+                        - link "#364" [ref=e389] [cursor=pointer]:
+                          - /url: https://github.com/shareAI-lab/learn-claude-code/pull/364
+                        - link "from costajohnt/refactor/reactive-compact-sum…" [ref=e390] [cursor=pointer]:
+                          - /url: /shareAI-lab/learn-claude-code/commit/ef3e88eead3677778e3525bdfea69194a79cb507
+                    - cell "Jun 22, 2026last month" [ref=e391]
+                  - row [ref=e393]:
+                    - cell [ref=e394]:
+                      - link "s09_memory, (Directory)" [ref=e401] [cursor=pointer]:
+                        - /url: /shareAI-lab/learn-claude-code/tree/main/s09_memory
+                        - text: s09_memory
+                    - cell [ref=e402]:
+                      - generic [ref=e404]:
+                        - link "Merge pull request" [ref=e405] [cursor=pointer]:
+                          - /url: /shareAI-lab/learn-claude-code/commit/ef3e88eead3677778e3525bdfea69194a79cb507
+                        - link "#364" [ref=e406] [cursor=pointer]:
+                          - /url: https://github.com/shareAI-lab/learn-claude-code/pull/364
+                        - link "from costajohnt/refactor/reactive-compact-sum…" [ref=e407] [cursor=pointer]:
+                          - /url: /shareAI-lab/learn-claude-code/commit/ef3e88eead3677778e3525bdfea69194a79cb507
+                    - cell "Jun 22, 2026last month" [ref=e408]
+                  - row [ref=e410]:
+                    - cell [ref=e411]:
+                      - link "s10_system_prompt, (Directory)" [ref=e418] [cursor=pointer]:
+                        - /url: /shareAI-lab/learn-claude-code/tree/main/s10_system_prompt
+                        - text: s10_system_prompt
+                    - cell [ref=e419]:
+                      - generic [ref=e421]:
+                        - link "Follow up PR" [ref=e422] [cursor=pointer]:
+                          - /url: /shareAI-lab/learn-claude-code/commit/1baf1aca5af439694cb3a1772c0b1ab44b482a01
+                        - link "#265" [ref=e423] [cursor=pointer]:
+                          - /url: https://github.com/shareAI-lab/learn-claude-code/pull/265
+                        - 'link ": refine chapters, diagrams, and add S20 (" [ref=e424] [cursor=pointer]':
+                          - /url: /shareAI-lab/learn-claude-code/commit/1baf1aca5af439694cb3a1772c0b1ab44b482a01
+                        - link "#283" [ref=e425] [cursor=pointer]:
+                          - /url: https://github.com/shareAI-lab/learn-claude-code/pull/283
+                        - link ")" [ref=e426] [cursor=pointer]:
+                          - /url: /shareAI-lab/learn-claude-code/commit/1baf1aca5af439694cb3a1772c0b1ab44b482a01
+                    - cell "May 20, 20262 months ago" [ref=e427]
+                  - row [ref=e429]:
+                    - cell [ref=e430]:
+                      - link "s11_error_recovery, (Directory)" [ref=e437] [cursor=pointer]:
+                        - /url: /shareAI-lab/learn-claude-code/tree/main/s11_error_recovery
+                        - text: s11_error_recovery
+                    - cell [ref=e438]:
+                      - 'link "fix: print full s11 continuation output" [ref=e441] [cursor=pointer]':
+                        - /url: /shareAI-lab/learn-claude-code/commit/a510aef5dad043000e526f012d786c646d1b59f4
+                    - cell "May 24, 20262 months ago" [ref=e442]
+                  - row [ref=e444]:
+                    - cell [ref=e445]:
+                      - link "s12_task_system, (Directory)" [ref=e452] [cursor=pointer]:
+                        - /url: /shareAI-lab/learn-claude-code/tree/main/s12_task_system
+                        - text: s12_task_system
+                    - cell [ref=e453]:
+                      - link "修复错误返回时SDK对象和dict冲突" [ref=e456] [cursor=pointer]:
+                        - /url: /shareAI-lab/learn-claude-code/commit/4e594bb84a5515a15a363b55a444af8dbc32c5c6
+                    - cell "Jun 14, 2026last month" [ref=e457]
+                  - row [ref=e459]:
+                    - cell [ref=e460]:
+                      - link "s13_background_tasks, (Directory)" [ref=e467] [cursor=pointer]:
+                        - /url: /shareAI-lab/learn-claude-code/tree/main/s13_background_tasks
+                        - text: s13_background_tasks
+                    - cell [ref=e468]:
+                      - link "修复错误返回时SDK对象和dict冲突" [ref=e471] [cursor=pointer]:
+                        - /url: /shareAI-lab/learn-claude-code/commit/4e594bb84a5515a15a363b55a444af8dbc32c5c6
+                    - cell "Jun 14, 2026last month" [ref=e472]
+                  - row [ref=e474]:
+                    - cell [ref=e475]:
+                      - link "s14_cron_scheduler, (Directory)" [ref=e482] [cursor=pointer]:
+                        - /url: /shareAI-lab/learn-claude-code/tree/main/s14_cron_scheduler
+                        - text: s14_cron_scheduler
+                    - cell [ref=e483]:
+                      - link "Fix a bug where tool_result messages must appear before text in user …" [ref=e486] [cursor=pointer]:
+                        - /url: /shareAI-lab/learn-claude-code/commit/3fe4b128b5b584f41c635f967a8cbe4ece5c75cf
+                    - cell "May 31, 20262 months ago" [ref=e487]
+                  - row [ref=e489]:
+                    - cell [ref=e490]:
+                      - link "s15_agent_teams, (Directory)" [ref=e497] [cursor=pointer]:
+                        - /url: /shareAI-lab/learn-claude-code/tree/main/s15_agent_teams
+                        - text: s15_agent_teams
+                    - cell [ref=e498]:
+                      - generic [ref=e500]:
+                        - link "Merge pull request" [ref=e501] [cursor=pointer]:
+                          - /url: /shareAI-lab/learn-claude-code/commit/4545a380e6ade8291ff201ee8cbf7cfbf1afe13c
+                        - link "#362" [ref=e502] [cursor=pointer]:
+                          - /url: https://github.com/shareAI-lab/learn-claude-code/pull/362
+                        - link "from Panda-eyes123/fix" [ref=e503] [cursor=pointer]:
+                          - /url: /shareAI-lab/learn-claude-code/commit/4545a380e6ade8291ff201ee8cbf7cfbf1afe13c
+                    - cell "Jun 27, 20263 weeks ago" [ref=e504]
+                  - row [ref=e506]:
+                    - cell [ref=e507]:
+                      - link "s16_team_protocols, (Directory)" [ref=e514] [cursor=pointer]:
+                        - /url: /shareAI-lab/learn-claude-code/tree/main/s16_team_protocols
+                        - text: s16_team_protocols
+                    - cell [ref=e515]:
+                      - link "修复错误返回时SDK对象和dict冲突" [ref=e518] [cursor=pointer]:
+                        - /url: /shareAI-lab/learn-claude-code/commit/4e594bb84a5515a15a363b55a444af8dbc32c5c6
+                    - cell "Jun 14, 2026last month" [ref=e519]
+                  - row [ref=e521]:
+                    - cell [ref=e522]:
+                      - link "s17_autonomous_agents, (Directory)" [ref=e529] [cursor=pointer]:
+                        - /url: /shareAI-lab/learn-claude-code/tree/main/s17_autonomous_agents
+                        - text: s17_autonomous_agents
+                    - cell [ref=e530]:
+                      - generic [ref=e532]:
+                        - link "Merge pull request" [ref=e533] [cursor=pointer]:
+                          - /url: /shareAI-lab/learn-claude-code/commit/4545a380e6ade8291ff201ee8cbf7cfbf1afe13c
+                        - link "#362" [ref=e534] [cursor=pointer]:
+                          - /url: https://github.com/shareAI-lab/learn-claude-code/pull/362
+                        - link "from Panda-eyes123/fix" [ref=e535] [cursor=pointer]:
+                          - /url: /shareAI-lab/learn-claude-code/commit/4545a380e6ade8291ff201ee8cbf7cfbf1afe13c
+                    - cell "Jun 27, 20263 weeks ago" [ref=e536]
+                  - row [ref=e538]:
+                    - cell [ref=e539]:
+                      - link "s18_worktree_isolation, (Directory)" [ref=e546] [cursor=pointer]:
+                        - /url: /shareAI-lab/learn-claude-code/tree/main/s18_worktree_isolation
+                        - text: s18_worktree_isolation
+                    - cell [ref=e547]:
+                      - link "修复错误返回时SDK对象和dict冲突" [ref=e550] [cursor=pointer]:
+                        - /url: /shareAI-lab/learn-claude-code/commit/4e594bb84a5515a15a363b55a444af8dbc32c5c6
+                    - cell "Jun 14, 2026last month" [ref=e551]
+                  - row [ref=e553]:
+                    - cell [ref=e554]:
+                      - link "s19_mcp_plugin, (Directory)" [ref=e561] [cursor=pointer]:
+                        - /url: /shareAI-lab/learn-claude-code/tree/main/s19_mcp_plugin
+                        - text: s19_mcp_plugin
+                    - cell [ref=e562]:
+                      - link "修复错误返回时SDK对象和dict冲突" [ref=e565] [cursor=pointer]:
+                        - /url: /shareAI-lab/learn-claude-code/commit/4e594bb84a5515a15a363b55a444af8dbc32c5c6
+                    - cell "Jun 14, 2026last month" [ref=e566]
+                  - row [ref=e568]:
+                    - cell [ref=e569]:
+                      - link "s20_comprehensive, (Directory)" [ref=e576] [cursor=pointer]:
+                        - /url: /shareAI-lab/learn-claude-code/tree/main/s20_comprehensive
+                        - text: s20_comprehensive
+                    - cell [ref=e577]:
+                      - generic [ref=e579]:
+                        - link "Merge pull request" [ref=e580] [cursor=pointer]:
+                          - /url: /shareAI-lab/learn-claude-code/commit/4545a380e6ade8291ff201ee8cbf7cfbf1afe13c
+                        - link "#362" [ref=e581] [cursor=pointer]:
+                          - /url: https://github.com/shareAI-lab/learn-claude-code/pull/362
+                        - link "from Panda-eyes123/fix" [ref=e582] [cursor=pointer]:
+                          - /url: /shareAI-lab/learn-claude-code/commit/4545a380e6ade8291ff201ee8cbf7cfbf1afe13c
+                    - cell "Jun 27, 20263 weeks ago" [ref=e583]
+                  - row [ref=e585]:
+                    - cell [ref=e586]:
+                      - link "skills, (Directory)" [ref=e593] [cursor=pointer]:
+                        - /url: /shareAI-lab/learn-claude-code/tree/main/skills
+                        - text: skills
+                    - cell [ref=e594]:
+                      - link "the model is the agent, the code is the harness" [ref=e597] [cursor=pointer]:
+                        - /url: /shareAI-lab/learn-claude-code/commit/a9c71002d2caa34fb14e264c647b1d5898b18ee0
+                    - cell "Mar 18, 20264 months ago" [ref=e598]
+                  - row [ref=e600]:
+                    - cell [ref=e601]:
+                      - link "tests, (Directory)" [ref=e608] [cursor=pointer]:
+                        - /url: /shareAI-lab/learn-claude-code/tree/main/tests
+                        - text: tests
+                    - cell [ref=e609]:
+                      - 'link "refactor: summarize only trimmed history in reactive_compact" [ref=e612] [cursor=pointer]':
+                        - /url: /shareAI-lab/learn-claude-code/commit/49b38222474dc343421420ee9308478a97f798dc
+                    - cell "Jun 16, 2026last month" [ref=e613]
+                  - row [ref=e615]:
+                    - cell [ref=e616]:
+                      - link "web, (Directory)" [ref=e623] [cursor=pointer]:
+                        - /url: /shareAI-lab/learn-claude-code/tree/main/web
+                        - text: web
+                    - cell [ref=e624]:
+                      - 'link "fix: harden compaction pair handling" [ref=e627] [cursor=pointer]':
+                        - /url: /shareAI-lab/learn-claude-code/commit/99a1e52b36ac3589220f5e901184e090cfba1ae9
+                    - cell "Jun 7, 2026last month" [ref=e628]
+                  - row [ref=e630]:
+                    - cell [ref=e631]:
+                      - link ".env.example, (File)" [ref=e638] [cursor=pointer]:
+                        - /url: /shareAI-lab/learn-claude-code/blob/main/.env.example
+                        - text: .env.example
+                    - cell [ref=e639]:
+                      - link "Update provider model examples" [ref=e642] [cursor=pointer]:
+                        - /url: /shareAI-lab/learn-claude-code/commit/9d9453cff0159fea7a7b20df148bf1d7e007a769
+                    - cell "Jun 27, 20263 weeks ago" [ref=e643]
+                  - row [ref=e645]:
+                    - cell [ref=e646]:
+                      - link ".gitignore, (File)" [ref=e653] [cursor=pointer]:
+                        - /url: /shareAI-lab/learn-claude-code/blob/main/.gitignore
+                        - text: .gitignore
+                    - cell [ref=e654]:
+                      - 'link "fix: inject s09 memories as turn context" [ref=e657] [cursor=pointer]':
+                        - /url: /shareAI-lab/learn-claude-code/commit/c396d59f03399913a6ad4e1062e45c8d9d05bc71
+                    - cell "May 26, 20262 months ago" [ref=e658]
+                  - row [ref=e660]:
+                    - cell [ref=e661]:
+                      - link "CONTRIBUTING.md, (File)" [ref=e668] [cursor=pointer]:
+                        - /url: /shareAI-lab/learn-claude-code/blob/main/CONTRIBUTING.md
+                        - text: CONTRIBUTING.md
+                    - cell [ref=e669]:
+                      - link "Add CONTRIBUTING with scope and review policy" [ref=e672] [cursor=pointer]:
+                        - /url: /shareAI-lab/learn-claude-code/commit/c32ce1af944a374a45311614dd6277f84e211805
+                    - cell "Jun 27, 20263 weeks ago" [ref=e673]
+                  - row [ref=e675]:
+                    - cell [ref=e676]:
+                      - link "LICENSE, (File)" [ref=e683] [cursor=pointer]:
+                        - /url: /shareAI-lab/learn-claude-code/blob/main/LICENSE
+                        - text: LICENSE
+                    - cell [ref=e684]:
+                      - 'link "feat: build an AI agent from 0 to 1 -- 11 progressive sessions" [ref=e687] [cursor=pointer]':
+                        - /url: /shareAI-lab/learn-claude-code/commit/c6a27ef1d77c1e57523114ac4d15354751cdcc11
+                    - cell "Feb 21, 20265 months ago" [ref=e688]
+                  - row [ref=e690]:
+                    - cell [ref=e691]:
+                      - link "README-ja.md, (File)" [ref=e698] [cursor=pointer]:
+                        - /url: /shareAI-lab/learn-claude-code/blob/main/README-ja.md
+                        - text: README-ja.md
+                    - cell [ref=e699]:
+                      - 'link "docs: use canonical Kode repository links" [ref=e702] [cursor=pointer]':
+                        - /url: /shareAI-lab/learn-claude-code/commit/65b1751dca1548a9b3192a6a52135dfcd053672d
+                    - cell "Jun 14, 2026last month" [ref=e703]
+                  - row [ref=e705]:
+                    - cell [ref=e706]:
+                      - link "README-zh.md, (File)" [ref=e713] [cursor=pointer]:
+                        - /url: /shareAI-lab/learn-claude-code/blob/main/README-zh.md
+                        - text: README-zh.md
+                    - cell [ref=e714]:
+                      - 'link "docs: use canonical Kode repository links" [ref=e717] [cursor=pointer]':
+                        - /url: /shareAI-lab/learn-claude-code/commit/65b1751dca1548a9b3192a6a52135dfcd053672d
+                    - cell "Jun 14, 2026last month" [ref=e718]
+                  - row [ref=e720]:
+                    - cell [ref=e721]:
+                      - link "README.md, (File)" [ref=e728] [cursor=pointer]:
+                        - /url: /shareAI-lab/learn-claude-code/blob/main/README.md
+                        - text: README.md
+                    - cell [ref=e729]:
+                      - 'link "docs: use canonical Kode repository links" [ref=e732] [cursor=pointer]':
+                        - /url: /shareAI-lab/learn-claude-code/commit/65b1751dca1548a9b3192a6a52135dfcd053672d
+                    - cell "Jun 14, 2026last month" [ref=e733]
+                  - row [ref=e735]:
+                    - cell [ref=e736]:
+                      - link "requirements.txt, (File)" [ref=e743] [cursor=pointer]:
+                        - /url: /shareAI-lab/learn-claude-code/blob/main/requirements.txt
+                        - text: requirements.txt
+                    - cell [ref=e744]:
+                      - 'link "fix: parse multi-line YAML block scalars in frontmatter" [ref=e747] [cursor=pointer]':
+                        - /url: /shareAI-lab/learn-claude-code/commit/93ccf2a2ac7ae5a008ee160e3ecf48689d104411
+                    - cell "Mar 28, 20264 months ago" [ref=e748]
+            - generic [ref=e751]:
+              - generic [ref=e752]:
+                - heading "Repository files navigation" [level=2] [ref=e753]
+                - navigation "Repository files" [ref=e754]:
+                  - list [ref=e755]:
+                    - listitem [ref=e756]:
+                      - link "README" [ref=e757] [cursor=pointer]:
+                        - /url: "#"
+                    - listitem [ref=e759]:
+                      - link "Contributing" [ref=e760] [cursor=pointer]:
+                        - /url: "#"
+                    - listitem [ref=e762]:
+                      - link "MIT license" [ref=e763] [cursor=pointer]:
+                        - /url: "#"
+                - button "Outline" [ref=e765] [cursor=pointer]
+              - article [ref=e769]:
+                - paragraph [ref=e770]:
+                  - link "English" [ref=e771] [cursor=pointer]:
+                    - /url: /shareAI-lab/learn-claude-code/blob/main/README.md
+                  - text: "|"
+                  - link "中文" [ref=e772] [cursor=pointer]:
+                    - /url: /shareAI-lab/learn-claude-code/blob/main/README-zh.md
+                  - text: "|"
+                  - link "日本語" [ref=e773] [cursor=pointer]:
+                    - /url: /shareAI-lab/learn-claude-code/blob/main/README-ja.md
+                - paragraph [ref=e774]:
+                  - link [ref=e775] [cursor=pointer]:
+                    - /url: https://trendshift.io/repositories/19746
+                    - img "shareAI-lab%2Flearn-claude-code | Trendshift" [ref=e776]
+                - generic [ref=e777]:
+                  - heading "Learn Claude Code -- Harness Engineering for Real Agents" [level=1] [ref=e778]
+                  - 'link "Permalink: Learn Claude Code -- Harness Engineering for Real Agents" [ref=e779] [cursor=pointer]':
+                    - /url: "#learn-claude-code----harness-engineering-for-real-agents"
+                - generic [ref=e782]:
+                  - heading "Agency Comes from the Model. An Agent Product = Model + Harness." [level=2] [ref=e783]
+                  - 'link "Permalink: Agency Comes from the Model. An Agent Product = Model + Harness." [ref=e784] [cursor=pointer]':
+                    - /url: "#agency-comes-from-the-model-an-agent-product--model--harness"
+                - paragraph [ref=e787]: Before we write any code, one thing needs to be clear.
+                - paragraph [ref=e788]:
+                  - strong [ref=e789]: Agency -- the capacity to perceive, reason, and act -- comes from model training, not from external code orchestration.
+                  - text: But a working agent product needs both the model and the harness. The model is the driver. The harness is the vehicle. This repository teaches you how to build the vehicle.
+                - generic [ref=e790]:
+                  - heading "Where Agency Comes From" [level=3] [ref=e791]
+                  - 'link "Permalink: Where Agency Comes From" [ref=e792] [cursor=pointer]':
+                    - /url: "#where-agency-comes-from"
+                - paragraph [ref=e795]: At the core of every agent is a neural network -- a Transformer, an RNN, a trained function -- shaped by billions of gradient updates on sequences of perception, reasoning, and action. Agency was never bestowed by the surrounding code. It was learned during training.
+                - paragraph [ref=e796]:
+                  - text: "Humans are the original proof. A biological neural network, refined by millions of years of evolutionary pressure, perceives the world through senses, reasons through a brain, and acts through a body. When DeepMind, OpenAI, or Anthropic say \"agent,\" they all mean the same core thing:"
+                  - strong [ref=e797]: a model that learned to act through training, plus the infrastructure that lets it operate in a specific environment.
+                - paragraph [ref=e798]: "The historical record is unambiguous:"
+                - list [ref=e799]:
+                  - listitem [ref=e800]:
+                    - paragraph [ref=e801]:
+                      - strong [ref=e802]: 2013 -- DeepMind DQN plays Atari.
+                      - text: A single neural network, receiving only raw pixels and game scores, learned 7 Atari 2600 games -- surpassing prior algorithms and beating human experts in 3 of them. By 2015, scaled to
+                      - link "49 games at professional tester level" [ref=e803] [cursor=pointer]:
+                        - /url: https://www.nature.com/articles/nature14236
+                      - text: ", published in"
+                      - emphasis [ref=e804]: Nature
+                      - text: . No game-specific rules. One model, learning from experience.
+                  - listitem [ref=e805]:
+                    - paragraph [ref=e806]:
+                      - strong [ref=e807]: 2019 -- OpenAI Five conquers Dota 2.
+                      - text: Five neural networks played
+                      - link "45,000 years of Dota 2 against themselves" [ref=e808] [cursor=pointer]:
+                        - /url: https://openai.com/index/openai-five-defeats-dota-2-world-champions/
+                      - text: over 10 months, then defeated
+                      - strong [ref=e809]: OG
+                      - text: "-- the TI8 world champions -- 2-0 in a live match. In the public arena, the AI won 99.4% of 42,729 games. No scripted strategies. Models learned teamwork through self-play."
+                  - listitem [ref=e810]:
+                    - paragraph [ref=e811]:
+                      - strong [ref=e812]: 2019 -- DeepMind AlphaStar masters StarCraft II.
+                      - text: AlphaStar
+                      - link "beat a professional player 10-1" [ref=e813] [cursor=pointer]:
+                        - /url: https://deepmind.google/blog/alphastar-mastering-the-real-time-strategy-game-starcraft-ii/
+                      - text: in closed matches, then reached
+                      - link "Grandmaster rank" [ref=e814] [cursor=pointer]:
+                        - /url: https://www.nature.com/articles/d41586-019-03298-6
+                      - text: on the European server -- top 0.15% of 90,000 players. An incomplete-information, real-time game with a combinatorial action space far exceeding chess or Go.
+                  - listitem [ref=e815]:
+                    - paragraph [ref=e816]:
+                      - strong [ref=e817]: 2019 -- Tencent Jueyu dominates Honor of Kings.
+                      - text: Tencent AI Lab's "Jueyu" system
+                      - link "defeated KPL professional players in full 5v5" [ref=e818] [cursor=pointer]:
+                        - /url: https://www.jiemian.com/article/3371171.html
+                      - text: at the World Champion Cup semifinal. In 1v1 mode, pros
+                      - link "won just 1 out of 15 matches, lasting under 8 minutes at best" [ref=e819] [cursor=pointer]:
+                        - /url: https://developer.aliyun.com/article/851058
+                      - text: ". Training intensity: one day equaled 440 human years. A model that learned the entire game from scratch through self-play."
+                  - listitem [ref=e820]:
+                    - paragraph [ref=e821]:
+                      - strong [ref=e822]: 2024-2025 -- LLM agents reshape software engineering.
+                      - text: "Claude, GPT, Gemini -- large language models trained on the full breadth of human code and reasoning -- are deployed as coding agents. They read codebases, write implementations, debug failures, and coordinate as teams. The architecture is identical to every previous agent: a trained model, placed in an environment, given tools for perception and action."
+                - paragraph [ref=e823]:
+                  - text: "Every milestone points to the same fact:"
+                  - strong [ref=e824]: Agency -- the ability to perceive, reason, and act -- is trained, not coded.
+                  - text: "But every agent also needs an environment to operate in: an Atari emulator, the Dota 2 client, the StarCraft II engine, an IDE and a terminal. The model supplies the intelligence. The environment supplies the action space. Together they form a complete agent."
+                - generic [ref=e825]:
+                  - heading "What an Agent Is NOT" [level=3] [ref=e826]
+                  - 'link "Permalink: What an Agent Is NOT" [ref=e827] [cursor=pointer]':
+                    - /url: "#what-an-agent-is-not"
+                - paragraph [ref=e830]: The word "agent" has been hijacked by an entire prompt-plumbing industry.
+                - paragraph [ref=e831]: "Drag-and-drop workflow builders. No-code \"AI Agent\" platforms. Prompt-chain orchestration libraries. They share a single delusion: that stringing LLM API calls together with if-else branches, node graphs, and hardcoded routing logic constitutes \"building an agent.\""
+                - paragraph [ref=e832]: It does not. What they produce are Rube Goldberg machines -- over-engineered, brittle, procedural rule pipelines with an LLM wedged in as a glorified text-completion node. That is not an agent. That is a shell script with grandiose pretensions.
+                - paragraph [ref=e833]: You cannot brute-force intelligence by stacking procedural logic -- sprawling rule trees, node graphs, chained prompt waterfalls -- and praying that enough glue code will spontaneously produce autonomous behavior. It will not. You cannot engineer agency into existence. Agency is learned, not coded.
+                - generic [ref=e834]:
+                  - 'heading "The Mindshift: From \"Building Agents\" to Building Harnesses" [level=3] [ref=e835]'
+                  - 'link "Permalink: The Mindshift: From \"Building Agents\" to Building Harnesses" [ref=e836] [cursor=pointer]':
+                    - /url: "#the-mindshift-from-building-agents-to-building-harnesses"
+                - paragraph [ref=e839]: "When someone says \"I am building an agent,\" they can only mean one of two things:"
+                - paragraph [ref=e840]:
+                  - strong [ref=e841]: 1. Training a model.
+                  - text: Adjusting weights through reinforcement learning, fine-tuning, RLHF, or another gradient-based method. Collecting trajectory data -- real-world sequences of perception, reasoning, and action in a target domain -- and using it to shape the model's behavior. This is what DeepMind, OpenAI, Tencent AI Lab, and Anthropic do.
+                - paragraph [ref=e842]:
+                  - strong [ref=e843]: 2. Building a harness.
+                  - text: Writing the code that gives a model an operational environment. This is what most of us do, and it is the core of this repository.
+                - paragraph [ref=e844]: "A harness is everything an agent needs to work in a specific domain:"
+                - generic [ref=e845]:
+                  - code [ref=e847]: "Harness = Tools + Knowledge + Observation + Action Interfaces + Permissions Tools: file I/O, shell, network, database, browser Knowledge: product docs, domain references, API specs, style guides Observation: git diff, error logs, browser state, sensor data Action: CLI commands, API calls, UI interactions Permissions: sandbox isolation, approval workflows, trust boundaries"
+                  - button "Copy code to clipboard" [ref=e849] [cursor=pointer]
+                - paragraph [ref=e853]: The model decides. The harness executes. The model reasons. The harness provides context. The model is the driver. The harness is the vehicle.
+                - paragraph [ref=e854]: This repository teaches you to build the vehicle. A vehicle for coding. But the design patterns generalize to any domain.
+                - generic [ref=e855]:
+                  - heading "What Harness Engineers Actually Do" [level=3] [ref=e856]
+                  - 'link "Permalink: What Harness Engineers Actually Do" [ref=e857] [cursor=pointer]':
+                    - /url: "#what-harness-engineers-actually-do"
+                - paragraph [ref=e860]: "If you are reading this repository, you are most likely a harness engineer. Here is what the job actually entails:"
+                - list [ref=e861]:
+                  - listitem [ref=e862]:
+                    - paragraph [ref=e863]:
+                      - strong [ref=e864]: Implement tools.
+                      - text: Give the agent hands. File read/write, shell execution, API calls, browser control, database queries. Each tool is one action the agent can take in its environment. Design them atomic, composable, and clearly described.
+                  - listitem [ref=e865]:
+                    - paragraph [ref=e866]:
+                      - strong [ref=e867]: Curate knowledge.
+                      - text: Give the agent domain expertise. Product documentation, architecture decision records, style guides, compliance requirements. Load on demand, not upfront.
+                  - listitem [ref=e868]:
+                    - paragraph [ref=e869]:
+                      - strong [ref=e870]: Manage context.
+                      - text: Give the agent clean memory. Subagent isolation prevents noise leakage. Context compaction prevents history from drowning the present. Task systems let goals persist beyond a single conversation.
+                  - listitem [ref=e871]:
+                    - paragraph [ref=e872]:
+                      - strong [ref=e873]: Control permissions.
+                      - text: Give the agent boundaries. Sandbox file access. Require approval for destructive operations. Enforce trust boundaries between the agent and external systems.
+                  - listitem [ref=e874]:
+                    - paragraph [ref=e875]:
+                      - strong [ref=e876]: Collect trajectory data.
+                      - text: Every action sequence the agent executes in your harness is training signal. Real deployment trajectories are the raw material for fine-tuning the next generation of agent models.
+                - paragraph [ref=e877]: You are not writing intelligence. You are building the world that intelligence inhabits. The quality of that world directly determines how effectively the intelligence can express itself.
+                - paragraph [ref=e878]:
+                  - strong [ref=e879]: Build the harness well. The model will do the rest.
+                - generic [ref=e880]:
+                  - heading "Why Claude Code" [level=3] [ref=e881]
+                  - 'link "Permalink: Why Claude Code" [ref=e882] [cursor=pointer]':
+                    - /url: "#why-claude-code"
+                - paragraph [ref=e885]:
+                  - text: Because Claude Code is the most elegant, most complete agent harness implementation we have seen. Not because of any clever trick, but because of what it
+                  - emphasis [ref=e886]: does not
+                  - text: "do: it does not try to be the agent. It does not impose rigid workflows. It does not substitute hand-crafted decision trees for the model's own judgment. It gives the model tools, knowledge, context management, and permission boundaries -- then gets out of the way."
+                - paragraph [ref=e887]: "Strip Claude Code down to its essence:"
+                - generic [ref=e888]:
+                  - code [ref=e890]: Claude Code = one agent loop + tools (bash, read, write, edit, glob, grep, browser...) + on-demand skill loading + context compaction + subagent spawning + task system with dependency graphs + async mailbox team coordination + worktree-isolated parallel execution + permission governance + hooks extension system + memory persistence + MCP external capability routing
+                  - button "Copy code to clipboard" [ref=e892] [cursor=pointer]
+                - paragraph [ref=e896]: That is it. The agent itself? Claude. A model. Trained by Anthropic on the full breadth of human reasoning and code. The harness did not make Claude smart. Claude was already smart. The harness gave Claude hands, eyes, and a workspace.
+                - paragraph [ref=e897]:
+                  - text: "The takeaway is not \"copy Claude Code.\" The takeaway is:"
+                  - strong [ref=e898]: the best agent products come from engineers who understand that their job is the harness, not the intelligence.
+                - separator [ref=e899]
+                - generic [ref=e900]:
+                  - code [ref=e902]: THE AGENT PATTERN ================= User --> messages[] --> LLM --> response | stop_reason == "tool_use"? / \ yes no | | execute tools return text append results loop back -----------------> messages[] The model decides when to call tools and when to stop. The code just executes what the model asks for. This repo teaches you to build everything around this loop -- the harness that makes the agent effective in a specific domain.
+                  - button "Copy code to clipboard" [ref=e904] [cursor=pointer]
+                - generic [ref=e908]:
+                  - heading "Core Pattern" [level=2] [ref=e909]
+                  - 'link "Permalink: Core Pattern" [ref=e910] [cursor=pointer]':
+                    - /url: "#core-pattern"
+                - generic [ref=e913]:
+                  - generic [ref=e914]: "def agent_loop(messages): while True: response = client.messages.create( model=MODEL, system=SYSTEM, messages=messages, tools=TOOLS, ) messages.append({\"role\": \"assistant\", \"content\": response.content}) if response.stop_reason != \"tool_use\": return results = [] for block in response.content: if block.type == \"tool_use\": output = TOOL_HANDLERS[block.name](**block.input) results.append({ \"type\": \"tool_result\", \"tool_use_id\": block.id, \"content\": output, }) messages.append({\"role\": \"user\", \"content\": results})"
+                  - button "Copy code to clipboard" [ref=e916] [cursor=pointer]
+                - paragraph [ref=e920]: Every lesson layers one harness mechanism on top of this loop -- the loop itself never changes. The loop belongs to the agent. The mechanisms belong to the harness.
+                - paragraph [ref=e921]: The loop is constant. Tools, knowledge, and permissions change. Agent = Model (LLM) + a generalized operational environment (Harness).
+                - separator [ref=e922]
+                - generic [ref=e923]:
+                  - heading "Version Status" [level=2] [ref=e924]
+                  - 'link "Permalink: Version Status" [ref=e925] [cursor=pointer]':
+                    - /url: "#version-status"
+                - paragraph [ref=e928]: "This repository currently contains two tutorial tracks:"
+                - list [ref=e929]:
+                  - listitem [ref=e930]:
+                    - strong [ref=e931]:
+                      - text: "Current track: root-level"
+                      - code [ref=e932]: s01-s20
+                    - text: The root-level
+                    - code [ref=e933]: s01_*
+                    - text: ...
+                    - code [ref=e934]: s20_*
+                    - text: folders are the new canonical version. Each chapter contains a full narrative README, translations, runnable
+                    - code [ref=e935]: code.py
+                    - text: ", and diagrams where needed."
+                  - listitem [ref=e936]:
+                    - strong [ref=e937]:
+                      - text: "Legacy transition track:"
+                      - code [ref=e938]: docs/
+                      - text: ","
+                      - code [ref=e939]: agents/
+                      - text: ", and the current"
+                      - code [ref=e940]: web/
+                      - text: app
+                    - text: These still preserve the older 12-lesson version. They are kept temporarily for existing readers, old links, and the web platform while the new 20-lesson track settles.
+                - paragraph [ref=e941]:
+                  - text: If you are starting now, read the root-level
+                  - code [ref=e942]: s01_agent_loop/
+                  - text: through
+                  - code [ref=e943]: s20_comprehensive/
+                  - text: chapters. If you are following an older link or using the current web app, you are likely reading the legacy 12-lesson track. The legacy and current chapter numbers do not always match, so avoid mixing chapter numbers across tracks.
+                - generic [ref=e944]:
+                  - heading "Legacy-to-Current Mapping" [level=3] [ref=e945]
+                  - 'link "Permalink: Legacy-to-Current Mapping" [ref=e946] [cursor=pointer]':
+                    - /url: "#legacy-to-current-mapping"
+                - table [ref=e950]:
+                  - rowgroup [ref=e951]:
+                    - row [ref=e952]:
+                      - columnheader "Legacy 12-lesson track" [ref=e953]
+                      - columnheader "Current 20-lesson track" [ref=e954]
+                      - columnheader "Topic" [ref=e955]
+                  - rowgroup [ref=e956]:
+                    - row [ref=e957]:
+                      - cell "old s01" [ref=e958]
+                      - cell "new s01" [ref=e959]
+                      - cell "Agent Loop" [ref=e960]
+                    - row [ref=e961]:
+                      - cell "old s02" [ref=e962]
+                      - cell "new s02" [ref=e963]
+                      - cell "Tool Use" [ref=e964]
+                    - row [ref=e965]:
+                      - cell "old s03" [ref=e966]
+                      - cell "new s05" [ref=e967]
+                      - cell "TodoWrite" [ref=e968]
+                    - row [ref=e969]:
+                      - cell "old s04" [ref=e970]
+                      - cell "new s06" [ref=e971]
+                      - cell "Subagent" [ref=e972]
+                    - row [ref=e973]:
+                      - cell "old s05" [ref=e974]
+                      - cell "new s07" [ref=e975]
+                      - cell "Skill Loading" [ref=e976]
+                    - row [ref=e977]:
+                      - cell "old s06" [ref=e978]
+                      - cell "new s08" [ref=e979]
+                      - cell "Context Compact" [ref=e980]
+                    - row [ref=e981]:
+                      - cell "old s07" [ref=e982]
+                      - cell "new s12" [ref=e983]
+                      - cell "Task System" [ref=e984]
+                    - row [ref=e985]:
+                      - cell "old s08" [ref=e986]
+                      - cell "new s13" [ref=e987]
+                      - cell "Background Tasks" [ref=e988]
+                    - row [ref=e989]:
+                      - cell "old s09" [ref=e990]
+                      - cell "new s15" [ref=e991]
+                      - cell "Agent Teams" [ref=e992]
+                    - row [ref=e993]:
+                      - cell "old s10" [ref=e994]
+                      - cell "new s16" [ref=e995]
+                      - cell "Team Protocols" [ref=e996]
+                    - row [ref=e997]:
+                      - cell "old s11" [ref=e998]
+                      - cell "new s17" [ref=e999]
+                      - cell "Autonomous Agents" [ref=e1000]
+                    - row [ref=e1001]:
+                      - cell "old s12" [ref=e1002]
+                      - cell "new s18" [ref=e1003]
+                      - cell "Worktree Isolation" [ref=e1004]
+                    - row [ref=e1005]:
+                      - cell "new only" [ref=e1006]
+                      - cell "s03, s04, s09, s10, s11, s14, s19, s20" [ref=e1007]
+                      - cell "Permission, Hooks, Memory, System Prompt, Error Recovery, Cron, MCP, Comprehensive Agent" [ref=e1008]
+                - separator [ref=e1009]
+                - generic [ref=e1010]:
+                  - heading "Scope" [level=2] [ref=e1011]
+                  - 'link "Permalink: Scope" [ref=e1012] [cursor=pointer]':
+                    - /url: "#scope"
+                - paragraph [ref=e1015]: "This repository is a 0-to-1 harness engineering learning project: it teaches how to build the working environment around an agent model. To keep the learning path clear, some production mechanisms are intentionally simplified or omitted:"
+                - list [ref=e1016]:
+                  - listitem [ref=e1017]:
+                    - text: Full event / hook bus behavior, such as
+                    - code [ref=e1018]: PreToolUse
+                    - text: ","
+                    - code [ref=e1019]: SessionStart/End
+                    - text: ", and"
+                    - code [ref=e1020]: ConfigChange
+                    - text: . The teaching code uses minimal lifecycle events where needed.
+                  - listitem [ref=e1021]: Rule-based permission governance and full trust workflows.
+                  - listitem [ref=e1022]: Session lifecycle controls such as resume/fork, plus more complete worktree lifecycle handling.
+                  - listitem [ref=e1023]: Full MCP runtime details such as transport, OAuth, resource subscription, and polling.
+                - paragraph [ref=e1024]: The JSONL mailbox protocol in this repository is a teaching implementation, not a claim about any specific production internal implementation.
+                - separator [ref=e1025]
+                - generic [ref=e1026]:
+                  - heading "20 Progressive Lessons" [level=2] [ref=e1027]
+                  - 'link "Permalink: 20 Progressive Lessons" [ref=e1028] [cursor=pointer]':
+                    - /url: "#20-progressive-lessons"
+                - paragraph [ref=e1031]:
+                  - strong [ref=e1032]: Each lesson adds one harness mechanism. Each mechanism has a motto.
+                - blockquote [ref=e1033]:
+                  - paragraph [ref=e1034]:
+                    - strong [ref=e1035]: s01
+                    - emphasis [ref=e1036]: "\"One loop & Bash is all you need\""
+                    - text: — one tool + one loop = one agent
+                  - paragraph [ref=e1037]:
+                    - strong [ref=e1038]: s02
+                    - emphasis [ref=e1039]: "\"Adding a tool means adding one handler\""
+                    - text: — the loop stays untouched; new tools register into the dispatch map
+                  - paragraph [ref=e1040]:
+                    - strong [ref=e1041]: s03
+                    - emphasis [ref=e1042]: "\"Set boundaries first, then grant freedom\""
+                    - text: — check what can run, what must stop, and what needs approval
+                  - paragraph [ref=e1043]:
+                    - strong [ref=e1044]: s04
+                    - emphasis [ref=e1045]: "\"Hook around the loop, never rewrite the loop\""
+                    - text: — add extension points without changing the main loop
+                  - paragraph [ref=e1046]:
+                    - strong [ref=e1047]: s05
+                    - emphasis [ref=e1048]: "\"An agent without a plan drifts\""
+                    - text: — list the steps before starting; completion rate doubles
+                  - paragraph [ref=e1049]:
+                    - strong [ref=e1050]: s06
+                    - emphasis [ref=e1051]: "\"Big tasks split small, each subtask gets clean context\""
+                    - text: — subagents do the side work and bring back only the result
+                  - paragraph [ref=e1052]:
+                    - strong [ref=e1053]: s07
+                    - emphasis [ref=e1054]: "\"Load knowledge on demand, not upfront\""
+                    - text: — list skills first, expand them only when needed
+                  - paragraph [ref=e1055]:
+                    - strong [ref=e1056]: s08
+                    - emphasis [ref=e1057]: "\"Context always fills up -- have a way to make room\""
+                    - text: — multi-layer compaction strategies buy you infinite sessions
+                  - paragraph [ref=e1058]:
+                    - strong [ref=e1059]: s09
+                    - emphasis [ref=e1060]: "\"Remember what matters, forget what doesn't\""
+                    - text: "— three subsystems: selection, extraction, consolidation"
+                  - paragraph [ref=e1061]:
+                    - strong [ref=e1062]: s10
+                    - emphasis [ref=e1063]: "\"Prompts are assembled at runtime, not hardcoded\""
+                    - text: — section-based concatenation, loaded on demand
+                  - paragraph [ref=e1064]:
+                    - strong [ref=e1065]: s11
+                    - emphasis [ref=e1066]: "\"Errors aren't the end, they're the start of a retry\""
+                    - text: — retry, make room, or take another path when things fail
+                  - paragraph [ref=e1067]:
+                    - strong [ref=e1068]: s12
+                    - emphasis [ref=e1069]: "\"Big goals break into small tasks, ordered, persisted to disk\""
+                    - text: — a file-backed task graph that lays the groundwork for multi-agent coordination
+                  - paragraph [ref=e1070]:
+                    - strong [ref=e1071]: s13
+                    - emphasis [ref=e1072]: "\"Slow ops go background, agent keeps thinking\""
+                    - text: — background threads run commands; notifications inject on completion
+                  - paragraph [ref=e1073]:
+                    - strong [ref=e1074]: s14
+                    - emphasis [ref=e1075]: "\"Fire on schedule, no human kick needed\""
+                    - text: — trigger tasks automatically by time
+                  - paragraph [ref=e1076]:
+                    - strong [ref=e1077]: s15
+                    - emphasis [ref=e1078]: "\"Too big for one agent -- delegate to teammates\""
+                    - text: — persistent teammates + async mailboxes
+                  - paragraph [ref=e1079]:
+                    - strong [ref=e1080]: s16
+                    - emphasis [ref=e1081]: "\"Teammates need shared communication rules\""
+                    - text: — use a fixed request-reply format for coordination
+                  - paragraph [ref=e1082]:
+                    - strong [ref=e1083]: s17
+                    - emphasis [ref=e1084]: "\"Teammates check the board, claim work themselves\""
+                    - text: — no leader assigning one by one; self-organizing
+                  - paragraph [ref=e1085]:
+                    - strong [ref=e1086]: s18
+                    - emphasis [ref=e1087]: "\"Each works in its own directory, no interference\""
+                    - text: — tasks own goals, worktrees own directories, bound by ID
+                  - paragraph [ref=e1088]:
+                    - strong [ref=e1089]: s19
+                    - emphasis [ref=e1090]: "\"Not enough capability? Plug in more via MCP\""
+                    - text: — connect external tools into the same tool pool
+                  - paragraph [ref=e1091]:
+                    - strong [ref=e1092]: s20
+                    - emphasis [ref=e1093]: "\"Many mechanisms, one loop\""
+                    - text: — all previous mechanisms return to one complete harness
+                - separator [ref=e1094]
+                - generic [ref=e1095]:
+                  - heading "Learning Path" [level=2] [ref=e1096]
+                  - 'link "Permalink: Learning Path" [ref=e1097] [cursor=pointer]':
+                    - /url: "#learning-path"
+                - paragraph [ref=e1100]: "Main line: act → handle complex work → remember and recover → run long tasks → collaborate → extend and assemble."
+                - region "mermaid rendered output container" [ref=e1101]:
+                  - generic [ref=e1102]:
+                    - generic [ref=e1103]:
+                      - group [ref=e1104]:
+                        - button "Open dialog" [ref=e1105] [cursor=pointer]
+                      - button "Copy mermaid code" [ref=e1108] [cursor=pointer]
+                    - iframe [ref=e1113]:
+                      - generic [ref=f1e7]:
+                        - button "Zoom in" [ref=f1e8] [cursor=pointer]
+                        - button "Zoom out" [ref=f1e12] [cursor=pointer]
+                        - button "Reset view" [ref=f1e16] [cursor=pointer]
+                        - button "Pan up" [ref=f1e19] [cursor=pointer]
+                        - button "Pan down" [ref=f1e22] [cursor=pointer]
+                        - button "Pan left" [ref=f1e25] [cursor=pointer]
+                        - button "Pan right" [ref=f1e28] [cursor=pointer]
+                  - generic [ref=e1114]: Loading
+                - separator [ref=e1119]
+                - generic [ref=e1120]:
+                  - heading "All Chapters" [level=2] [ref=e1121]
+                  - 'link "Permalink: All Chapters" [ref=e1122] [cursor=pointer]':
+                    - /url: "#all-chapters"
+                - table [ref=e1126]:
+                  - rowgroup [ref=e1127]:
+                    - row [ref=e1128]:
+                      - columnheader "Chapter" [ref=e1129]
+                      - columnheader "Topic" [ref=e1130]
+                      - columnheader "Key Concepts" [ref=e1131]
+                  - rowgroup [ref=e1132]:
+                    - row [ref=e1133]:
+                      - cell [ref=e1134]:
+                        - link "s01" [ref=e1135] [cursor=pointer]:
+                          - /url: /shareAI-lab/learn-claude-code/blob/main/s01_agent_loop
+                      - cell "Agent Loop" [ref=e1136]
+                      - cell [ref=e1137]:
+                        - code [ref=e1138]: messages
+                        - text: /
+                        - code [ref=e1139]: while True
+                        - text: /
+                        - code [ref=e1140]: stop_reason
+                    - row [ref=e1141]:
+                      - cell [ref=e1142]:
+                        - link "s02" [ref=e1143] [cursor=pointer]:
+                          - /url: /shareAI-lab/learn-claude-code/blob/main/s02_tool_use
+                      - cell "Tool Use" [ref=e1144]
+                      - cell [ref=e1145]:
+                        - code [ref=e1146]: TOOL_HANDLERS
+                        - text: / dispatch map / concurrency
+                    - row [ref=e1147]:
+                      - cell [ref=e1148]:
+                        - link "s03" [ref=e1149] [cursor=pointer]:
+                          - /url: /shareAI-lab/learn-claude-code/blob/main/s03_permission
+                      - cell "Permission System" [ref=e1150]
+                      - cell [ref=e1151]:
+                        - code [ref=e1152]: PermissionRule
+                        - text: / approval pipeline
+                    - row [ref=e1153]:
+                      - cell [ref=e1154]:
+                        - link "s04" [ref=e1155] [cursor=pointer]:
+                          - /url: /shareAI-lab/learn-claude-code/blob/main/s04_hooks
+                      - cell "Hook System" [ref=e1156]
+                      - cell [ref=e1157]:
+                        - code [ref=e1158]: PreToolUse
+                        - text: /
+                        - code [ref=e1159]: PostToolUse
+                        - text: / extension points
+                    - row [ref=e1160]:
+                      - cell [ref=e1161]:
+                        - link "s05" [ref=e1162] [cursor=pointer]:
+                          - /url: /shareAI-lab/learn-claude-code/blob/main/s05_todo_write
+                      - cell "TodoWrite" [ref=e1163]
+                      - cell [ref=e1164]:
+                        - code [ref=e1165]: TodoItem
+                        - text: / plan-then-execute
+                    - row [ref=e1166]:
+                      - cell [ref=e1167]:
+                        - link "s06" [ref=e1168] [cursor=pointer]:
+                          - /url: /shareAI-lab/learn-claude-code/blob/main/s06_subagent
+                      - cell "Subagent" [ref=e1169]
+                      - cell [ref=e1170]:
+                        - code [ref=e1171]: fresh messages[]
+                        - text: / context isolation
+                    - row [ref=e1172]:
+                      - cell [ref=e1173]:
+                        - link "s07" [ref=e1174] [cursor=pointer]:
+                          - /url: /shareAI-lab/learn-claude-code/blob/main/s07_skill_loading
+                      - cell "Skill Loading" [ref=e1175]
+                      - cell [ref=e1176]:
+                        - code [ref=e1177]: SkillManifest
+                        - text: / on-demand injection
+                    - row [ref=e1178]:
+                      - cell [ref=e1179]:
+                        - link "s08" [ref=e1180] [cursor=pointer]:
+                          - /url: /shareAI-lab/learn-claude-code/blob/main/s08_context_compact
+                      - cell "Context Compact" [ref=e1181]
+                      - cell "snipCompact / microCompact / toolResultBudget / autoCompact" [ref=e1182]
+                    - row [ref=e1183]:
+                      - cell [ref=e1184]:
+                        - link "s09" [ref=e1185] [cursor=pointer]:
+                          - /url: /shareAI-lab/learn-claude-code/blob/main/s09_memory
+                      - cell "Memory System" [ref=e1186]
+                      - cell "selection / extraction / consolidation" [ref=e1187]
+                    - row [ref=e1188]:
+                      - cell [ref=e1189]:
+                        - link "s10" [ref=e1190] [cursor=pointer]:
+                          - /url: /shareAI-lab/learn-claude-code/blob/main/s10_system_prompt
+                      - cell "System Prompt" [ref=e1191]
+                      - cell "runtime assembly / section concatenation" [ref=e1192]
+                    - row [ref=e1193]:
+                      - cell [ref=e1194]:
+                        - link "s11" [ref=e1195] [cursor=pointer]:
+                          - /url: /shareAI-lab/learn-claude-code/blob/main/s11_error_recovery
+                      - cell "Error Recovery" [ref=e1196]
+                      - cell "token escalation / fallback model / retry strategies" [ref=e1197]
+                    - row [ref=e1198]:
+                      - cell [ref=e1199]:
+                        - link "s12" [ref=e1200] [cursor=pointer]:
+                          - /url: /shareAI-lab/learn-claude-code/blob/main/s12_task_system
+                      - cell "Task System" [ref=e1201]
+                      - cell [ref=e1202]:
+                        - code [ref=e1203]: TaskRecord
+                        - text: /
+                        - code [ref=e1204]: blockedBy
+                        - text: / disk persistence
+                    - row [ref=e1205]:
+                      - cell [ref=e1206]:
+                        - link "s13" [ref=e1207] [cursor=pointer]:
+                          - /url: /shareAI-lab/learn-claude-code/blob/main/s13_background_tasks
+                      - cell "Background Tasks" [ref=e1208]
+                      - cell "threaded execution / notification queue" [ref=e1209]
+                    - row [ref=e1210]:
+                      - cell [ref=e1211]:
+                        - link "s14" [ref=e1212] [cursor=pointer]:
+                          - /url: /shareAI-lab/learn-claude-code/blob/main/s14_cron_scheduler
+                      - cell "Cron Scheduler" [ref=e1213]
+                      - cell "durable scheduling / session-scoped triggers" [ref=e1214]
+                    - row [ref=e1215]:
+                      - cell [ref=e1216]:
+                        - link "s15" [ref=e1217] [cursor=pointer]:
+                          - /url: /shareAI-lab/learn-claude-code/blob/main/s15_agent_teams
+                      - cell "Agent Teams" [ref=e1218]
+                      - cell [ref=e1219]:
+                        - code [ref=e1220]: MessageBus
+                        - text: / inbox / permission bubbling
+                    - row [ref=e1221]:
+                      - cell [ref=e1222]:
+                        - link "s16" [ref=e1223] [cursor=pointer]:
+                          - /url: /shareAI-lab/learn-claude-code/blob/main/s16_team_protocols
+                      - cell "Team Protocols" [ref=e1224]
+                      - cell "shutdown handshake / plan approval" [ref=e1225]
+                    - row [ref=e1226]:
+                      - cell [ref=e1227]:
+                        - link "s17" [ref=e1228] [cursor=pointer]:
+                          - /url: /shareAI-lab/learn-claude-code/blob/main/s17_autonomous_agents
+                      - cell "Autonomous Agents" [ref=e1229]
+                      - cell "idle cycle / auto-claim / self-organization" [ref=e1230]
+                    - row [ref=e1231]:
+                      - cell [ref=e1232]:
+                        - link "s18" [ref=e1233] [cursor=pointer]:
+                          - /url: /shareAI-lab/learn-claude-code/blob/main/s18_worktree_isolation
+                      - cell "Worktree Isolation" [ref=e1234]
+                      - cell [ref=e1235]:
+                        - code [ref=e1236]: WorktreeRecord
+                        - text: / task-directory binding
+                    - row [ref=e1237]:
+                      - cell [ref=e1238]:
+                        - link "s19" [ref=e1239] [cursor=pointer]:
+                          - /url: /shareAI-lab/learn-claude-code/blob/main/s19_mcp_plugin
+                      - cell "MCP Plugin" [ref=e1240]
+                      - cell "multi-transport / channel routing / tool pool assembly" [ref=e1241]
+                    - row [ref=e1242]:
+                      - cell [ref=e1243]:
+                        - link "s20" [ref=e1244] [cursor=pointer]:
+                          - /url: /shareAI-lab/learn-claude-code/blob/main/s20_comprehensive
+                      - cell "Comprehensive Agent" [ref=e1245]
+                      - cell "all mechanisms around one loop" [ref=e1246]
+                - separator [ref=e1247]
+                - generic [ref=e1248]:
+                  - heading "How to Read" [level=2] [ref=e1249]
+                  - 'link "Permalink: How to Read" [ref=e1250] [cursor=pointer]':
+                    - /url: "#how-to-read"
+                - paragraph [ref=e1253]: "Each chapter is a folder. Open one and you will find:"
+                - generic [ref=e1254]:
+                  - code [ref=e1256]: "s08_context_compact/ README.md # full narrative with inline code README.en.md # English translation README.ja.md # Japanese translation code.py # standalone runnable implementation images/ # SVG diagrams (where needed)"
+                  - button "Copy code to clipboard" [ref=e1258] [cursor=pointer]
+                - paragraph [ref=e1262]:
+                  - text: Read the
+                  - code [ref=e1263]: README.md
+                  - text: for the core idea and work through the code. Complex chapters have
+                  - code [ref=e1264]: <details>
+                  - text: folds for deep dives -- open them when you want to go deeper. Simple chapters have 0-1 diagrams, complex chapters have more.
+                - paragraph [ref=e1265]: Read from s01 through s20 in order. Each chapter assumes you've read the previous ones and ends with a hook into the next.
+                - separator [ref=e1266]
+                - generic [ref=e1267]:
+                  - heading "Quick Start" [level=2] [ref=e1268]
+                  - 'link "Permalink: Quick Start" [ref=e1269] [cursor=pointer]':
+                    - /url: "#quick-start"
+                - generic [ref=e1272]:
+                  - heading "Current 20-Lesson Track" [level=3] [ref=e1273]
+                  - 'link "Permalink: Current 20-Lesson Track" [ref=e1274] [cursor=pointer]':
+                    - /url: "#current-20-lesson-track"
+                - generic [ref=e1277]:
+                  - generic [ref=e1278]:
+                    - text: git clone https://github.com/shareAI-lab/learn-claude-code cd learn-claude-code pip install -r requirements.txt cp .env.example .env
+                    - generic [ref=e1279]: "# configure ANTHROPIC_API_KEY"
+                    - text: python s01_agent_loop/code.py
+                    - generic [ref=e1280]: "# Start here -- one loop + bash"
+                    - text: python s08_context_compact/code.py
+                    - generic [ref=e1281]: "# Context compaction (complex)"
+                    - text: python s20_comprehensive/code.py
+                    - generic [ref=e1282]: "# Endpoint: all mechanisms in one loop"
+                  - button "Copy code to clipboard" [ref=e1284] [cursor=pointer]
+                - generic [ref=e1288]:
+                  - heading "Legacy 12-Lesson Track" [level=3] [ref=e1289]
+                  - 'link "Permalink: Legacy 12-Lesson Track" [ref=e1290] [cursor=pointer]':
+                    - /url: "#legacy-12-lesson-track"
+                - generic [ref=e1293]:
+                  - generic [ref=e1294]: python agents/s01_agent_loop.py python agents/s12_worktree_task_isolation.py python agents/s_full.py
+                  - button "Copy code to clipboard" [ref=e1296] [cursor=pointer]
+                - generic [ref=e1300]:
+                  - heading "Web Platform" [level=3] [ref=e1301]
+                  - 'link "Permalink: Web Platform" [ref=e1302] [cursor=pointer]':
+                    - /url: "#web-platform"
+                - paragraph [ref=e1305]:
+                  - text: The current web app still renders the legacy
+                  - code [ref=e1306]: docs/
+                  - text: s01-s12 track. Use the root-level folders for the new s01-s20 track.
+                - generic [ref=e1307]:
+                  - generic [ref=e1308]:
+                    - text: cd web && npm install && npm run dev
+                    - generic [ref=e1309]: "# http://localhost:3000"
+                  - button "Copy code to clipboard" [ref=e1311] [cursor=pointer]
+                - separator [ref=e1315]
+                - generic [ref=e1316]:
+                  - heading "Project Structure" [level=2] [ref=e1317]
+                  - 'link "Permalink: Project Structure" [ref=e1318] [cursor=pointer]':
+                    - /url: "#project-structure"
+                - generic [ref=e1321]:
+                  - code [ref=e1323]: "learn-claude-code/ s01_agent_loop/ # one folder per chapter README.md # Chinese source (complete narrative) README.en.md # English translation README.ja.md # Japanese translation code.py # standalone runnable code images/ # SVG diagrams s02_tool_use/ ... s19_mcp_plugin/ s20_comprehensive/ # endpoint chapter agents/ # legacy 12 runnable copies + s_full.py skills/ # skill files used by s07 docs/ # legacy 12-lesson docs, kept during transition web/ # currently renders the legacy docs/ track tests/"
+                  - button "Copy code to clipboard" [ref=e1325] [cursor=pointer]
+                - separator [ref=e1329]
+                - generic [ref=e1330]:
+                  - heading "What's Next" [level=2] [ref=e1331]
+                  - 'link "Permalink: What''s Next" [ref=e1332] [cursor=pointer]':
+                    - /url: "#whats-next"
+                - paragraph [ref=e1335]: "After 20 lessons, you understand harness engineering from the inside out. Two paths to turn that knowledge into product:"
+                - generic [ref=e1336]:
+                  - heading "Kode Agent CLI -- Open-Source Coding Agent CLI" [level=3] [ref=e1337]
+                  - 'link "Permalink: Kode Agent CLI -- Open-Source Coding Agent CLI" [ref=e1338] [cursor=pointer]':
+                    - /url: "#kode-agent-cli----open-source-coding-agent-cli"
+                - blockquote [ref=e1341]:
+                  - paragraph [ref=e1342]:
+                    - code [ref=e1343]: npm i -g @shareai-lab/kode
+                - paragraph [ref=e1344]: Skill and LSP support, Windows compatible, works with GLM / MiniMax / DeepSeek and other open models. Install and go.
+                - paragraph [ref=e1345]:
+                  - text: "GitHub:"
+                  - strong [ref=e1346]:
+                    - link "shareAI-lab/Kode-CLI" [ref=e1347] [cursor=pointer]:
+                      - /url: https://github.com/shareAI-lab/Kode-CLI
+                - generic [ref=e1348]:
+                  - heading "Kode Agent SDK -- Embed Agent Capabilities in Your Application" [level=3] [ref=e1349]
+                  - 'link "Permalink: Kode Agent SDK -- Embed Agent Capabilities in Your Application" [ref=e1350] [cursor=pointer]':
+                    - /url: "#kode-agent-sdk----embed-agent-capabilities-in-your-application"
+                - paragraph [ref=e1353]: A standalone library with no per-user process overhead. Embed it in backends, browser extensions, embedded devices, or any runtime.
+                - paragraph [ref=e1354]:
+                  - text: "GitHub:"
+                  - strong [ref=e1355]:
+                    - link "shareAI-lab/kode-agent-sdk" [ref=e1356] [cursor=pointer]:
+                      - /url: https://github.com/shareAI-lab/kode-agent-sdk
+                - separator [ref=e1357]
+                - generic [ref=e1358]:
+                  - 'heading "Sister Tutorial: From Passive Sessions to Always-On Assistants" [level=2] [ref=e1359]'
+                  - 'link "Permalink: Sister Tutorial: From Passive Sessions to Always-On Assistants" [ref=e1360] [cursor=pointer]':
+                    - /url: "#sister-tutorial-from-passive-sessions-to-always-on-assistants"
+                - paragraph [ref=e1363]:
+                  - text: The harness taught in this repository is the
+                  - strong [ref=e1364]: use-and-discard
+                  - text: kind -- open a terminal, give the agent a task, close when done, next session starts fresh. Claude Code works this way.
+                - paragraph [ref=e1365]:
+                  - text: But
+                  - link "OpenClaw" [ref=e1366] [cursor=pointer]:
+                    - /url: https://github.com/openclaw/openclaw
+                  - text: "proves another possibility: on the same agent core, two additional harness mechanisms turn an agent from \"poke it and it moves\" into \"wakes itself every 30 seconds to look for work\":"
+                - list [ref=e1367]:
+                  - listitem [ref=e1368]:
+                    - strong [ref=e1369]: Heartbeat
+                    - text: "-- every 30 seconds the harness sends the agent a message, letting it check for pending work. Nothing to do? Keep sleeping. Something appeared? Act immediately."
+                  - listitem [ref=e1370]:
+                    - strong [ref=e1371]: Cron
+                    - text: "-- the agent can schedule its own future tasks, which fire automatically when the time arrives."
+                - paragraph [ref=e1372]: Add IM multi-channel routing (WhatsApp / Telegram / Slack / Discord and 13+ other platforms), persistent context memory, and a Soul personality system, and the agent transforms from a disposable tool into an always-on personal AI assistant.
+                - paragraph [ref=e1373]:
+                  - strong [ref=e1374]:
+                    - link "claw0" [ref=e1375] [cursor=pointer]:
+                      - /url: https://github.com/shareAI-lab/claw0
+                  - text: "is our sister teaching repository, breaking down these harness mechanisms from scratch:"
+                - generic [ref=e1376]:
+                  - code [ref=e1378]: claw agent = agent core + heartbeat + cron + IM chat + memory + soul
+                  - button "Copy code to clipboard" [ref=e1380] [cursor=pointer]
+                - generic [ref=e1384]:
+                  - code [ref=e1386]: "learn-claude-code claw0 (agent harness internals: (always-on harness: loop, tools, planning, heartbeat, cron, IM channels, teams, worktree isolation) memory, Soul personality)"
+                  - button "Copy code to clipboard" [ref=e1388] [cursor=pointer]
+                - generic [ref=e1392]:
+                  - heading "License" [level=2] [ref=e1393]
+                  - 'link "Permalink: License" [ref=e1394] [cursor=pointer]':
+                    - /url: "#license"
+                - paragraph [ref=e1397]: MIT
+                - separator [ref=e1398]
+                - paragraph [ref=e1399]:
+                  - strong [ref=e1400]: Agency comes from the model. The harness gives agency a place to land. Build the harness well, and the model will do the rest.
+                - paragraph [ref=e1401]:
+                  - strong [ref=e1402]: Bash is all you need. Real agents are all the universe needs.
+                - paragraph [ref=e1403]:
+                  - strong [ref=e1404]: This is not "copy the source code." This is "grasp the key designs and build it yourself."
+        - generic [ref=e1408]:
+          - generic [ref=e1411]:
+            - heading "About" [level=2] [ref=e1412]
+            - paragraph [ref=e1413]: Bash is all you need - A nano claude code–like 「agent harness」, built from 0 to 1
+            - link "learn.shareai.run" [ref=e1418] [cursor=pointer]:
+              - /url: https://learn.shareai.run
+            - heading "Topics" [level=3] [ref=e1419]
+            - generic [ref=e1421]:
+              - link "python" [ref=e1422] [cursor=pointer]:
+                - /url: /topics/python
+              - link "agent" [ref=e1423] [cursor=pointer]:
+                - /url: /topics/agent
+              - link "tutorial" [ref=e1424] [cursor=pointer]:
+                - /url: /topics/tutorial
+              - link "teaching" [ref=e1425] [cursor=pointer]:
+                - /url: /topics/teaching
+              - link "educational" [ref=e1426] [cursor=pointer]:
+                - /url: /topics/educational
+              - link "claude" [ref=e1427] [cursor=pointer]:
+                - /url: /topics/claude
+              - link "ai-agent" [ref=e1428] [cursor=pointer]:
+                - /url: /topics/ai-agent
+              - link "llm" [ref=e1429] [cursor=pointer]:
+                - /url: /topics/llm
+              - link "agent-development" [ref=e1430] [cursor=pointer]:
+                - /url: /topics/agent-development
+              - link "claude-code" [ref=e1431] [cursor=pointer]:
+                - /url: /topics/claude-code
+            - heading "Resources" [level=3] [ref=e1432]
+            - link "Readme" [ref=e1434] [cursor=pointer]:
+              - /url: "#readme-ov-file"
+            - heading "License" [level=3] [ref=e1437]
+            - link "MIT license" [ref=e1439] [cursor=pointer]:
+              - /url: "#MIT-1-ov-file"
+            - heading "Contributing" [level=3] [ref=e1442]
+            - link "Contributing" [ref=e1444] [cursor=pointer]:
+              - /url: "#contributing-ov-file"
+            - link "Activity" [ref=e1448] [cursor=pointer]:
+              - /url: /shareAI-lab/learn-claude-code/activity
+            - link "Custom properties" [ref=e1452] [cursor=pointer]:
+              - /url: /shareAI-lab/learn-claude-code/custom-properties
+            - heading "Stars" [level=3] [ref=e1455]
+            - generic [ref=e1457]:
+              - strong [ref=e1460]: 71.6k
+              - text: stars
+            - heading "Watchers" [level=3] [ref=e1461]
+            - generic [ref=e1463]:
+              - strong [ref=e1466]: "294"
+              - text: watching
+            - heading "Forks" [level=3] [ref=e1467]
+            - link [ref=e1469] [cursor=pointer]:
+              - /url: /shareAI-lab/learn-claude-code/forks
+              - strong [ref=e1472]: 11.6k
+              - text: forks
+            - link "Report repository" [ref=e1474] [cursor=pointer]:
+              - /url: /contact/report-content?content_url=https%3A%2F%2Fgithub.com%2FshareAI-lab%2Flearn-claude-code&report=shareAI-lab+%28user%29
+          - generic [ref=e1476]:
+            - heading [level=2] [ref=e1477]:
+              - link "Contributors 35" [ref=e1478] [cursor=pointer]:
+                - /url: /shareAI-lab/learn-claude-code/graphs/contributors
+                - text: Contributors
+                - generic "35" [ref=e1479]
+            - list [ref=e1480]:
+              - listitem [ref=e1481]:
+                - link [ref=e1482] [cursor=pointer]:
+                  - /url: https://github.com/CrazyBoyM
+                  - img "@CrazyBoyM" [ref=e1483]
+              - listitem [ref=e1484]:
+                - link [ref=e1485] [cursor=pointer]:
+                  - /url: https://github.com/claude
+                  - img "@claude" [ref=e1486]
+              - listitem [ref=e1487]:
+                - link [ref=e1488] [cursor=pointer]:
+                  - /url: https://github.com/Gui-Yue
+                  - img "@Gui-Yue" [ref=e1489]
+              - listitem [ref=e1490]:
+                - link [ref=e1491] [cursor=pointer]:
+                  - /url: https://github.com/Bill-Billion
+                  - img "@Bill-Billion" [ref=e1492]
+              - listitem [ref=e1493]:
+                - link [ref=e1494] [cursor=pointer]:
+                  - /url: https://github.com/bansalkanav
+                  - img "@bansalkanav" [ref=e1495]
+              - listitem [ref=e1496]:
+                - link [ref=e1497] [cursor=pointer]:
+                  - /url: https://github.com/chablino
+                  - img "@chablino" [ref=e1498]
+              - listitem [ref=e1499]:
+                - link [ref=e1500] [cursor=pointer]:
+                  - /url: https://github.com/Octane0411
+                  - img "@Octane0411" [ref=e1501]
+              - listitem [ref=e1502]:
+                - link [ref=e1503] [cursor=pointer]:
+                  - /url: https://github.com/apps/copilot-swe-agent
+                  - img "@Copilot" [ref=e1504]
+              - listitem [ref=e1505]:
+                - link [ref=e1506] [cursor=pointer]:
+                  - /url: https://github.com/hardness1020
+                  - img "@hardness1020" [ref=e1507]
+              - listitem [ref=e1508]:
+                - link [ref=e1509] [cursor=pointer]:
+                  - /url: https://github.com/costajohnt
+                  - img "@costajohnt" [ref=e1510]
+              - listitem [ref=e1511]:
+                - link [ref=e1512] [cursor=pointer]:
+                  - /url: https://github.com/wbxl2000
+                  - img "@wbxl2000" [ref=e1513]
+              - listitem [ref=e1514]:
+                - link [ref=e1515] [cursor=pointer]:
+                  - /url: https://github.com/apps/copilot-pull-request-reviewer
+                  - img "@Copilot" [ref=e1516]
+              - listitem [ref=e1517]:
+                - link [ref=e1518] [cursor=pointer]:
+                  - /url: https://github.com/deanbear
+                  - img "@deanbear" [ref=e1519]
+              - listitem [ref=e1520]:
+                - link [ref=e1521] [cursor=pointer]:
+                  - /url: https://github.com/w4n9hu1
+                  - img "@w4n9hu1" [ref=e1522]
+            - link "+ 21 contributors" [ref=e1524] [cursor=pointer]:
+              - /url: /shareAI-lab/learn-claude-code/graphs/contributors
+          - generic [ref=e1526]:
+            - heading "Languages" [level=2] [ref=e1527]
+            - list [ref=e1533]:
+              - listitem [ref=e1534]:
+                - link "Python 60.0%" [ref=e1535] [cursor=pointer]:
+                  - /url: /shareAI-lab/learn-claude-code/search?l=python
+                  - generic [ref=e1538]: Python
+                  - generic [ref=e1539]: 60.0%
+              - listitem [ref=e1540]:
+                - link "TypeScript 39.1%" [ref=e1541] [cursor=pointer]:
+                  - /url: /shareAI-lab/learn-claude-code/search?l=typescript
+                  - generic [ref=e1544]: TypeScript
+                  - generic [ref=e1545]: 39.1%
+              - listitem [ref=e1546]:
+                - generic [ref=e1547]:
+                  - generic [ref=e1550]: Other
+                  - generic [ref=e1551]: 0.9%

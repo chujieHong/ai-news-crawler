@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "PowerShell(\\(Get-ChildItem -Path d:\\\\develop\\\\ai -Force -Recurse -ErrorAction SilentlyContinue | Measure-Object\\).Count)",
+      "PowerShell(git init)"
+    ]
+  }
+}

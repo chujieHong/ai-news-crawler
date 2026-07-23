@@ -169,7 +169,7 @@ def query(query, max):
     console.print()
 
     searcher = RealtimeSearcher()
-    results = searcher.search(query, max_per_site=max)
+    results = searcher.search(query, max_per_engine=max)
 
     if not results:
         console.print("[yellow]未找到结果[/]")

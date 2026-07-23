@@ -1,0 +1,36 @@
+{
+  "name": "ai-toolkit",
+  "version": "1.0.0",
+  "description": "AI 开发工具包 — 浏览器抓取、Function Calling 演示等可复用配置",
+  "author": {
+    "name": "violet",
+    "email": "2280628443@qq.com"
+  },
+  "license": "MIT",
+  "mcp_servers": [
+    {
+      "name": "browser",
+      "command": "cmd",
+      "args": [
+        "/c",
+        "npx",
+        "-y",
+        "@playwright/mcp",
+        "--browser",
+        "msedge",
+        "--allowed-hosts",
+        "*"
+      ]
+    }
+  ],
+  "commands": [
+    {
+      "name": "fetch",
+      "description": "用本地Edge浏览器抓取网页内容",
+      "source": "./commands/fetch.md"
+    }
+  ],
+  "skills": [
+    "./skills/fetch-page"
+  ]
+}
