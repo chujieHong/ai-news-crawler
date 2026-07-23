@@ -4,18 +4,60 @@
 
 Python 学习与工具项目，多个独立功能模块，无框架依赖。
 
+## 目录结构
+
+```
+Crawler/
+├── crawler/                    # 📦 爬虫主包
+│   ├── fetcher/                # 数据获取 (RSS/Web/Dynamic/API)
+│   ├── parser/                 # 内容提取 (trafilatura/BS4)
+│   ├── filter/                 # 去重+关键词+LLM评分
+│   ├── aggregator/             # 摘要+日报构建
+│   ├── llm/                    # LLM客户端 (DeepSeek+豆包)
+│   ├── notifier/               # 通知渠道 (Telegram/微信/钉钉)
+│   ├── scheduler/              # 定时调度
+│   ├── storage/                # SQLite数据层
+│   ├── api/                    # REST API（为前端预留）
+│   └── cli/                    # 命令行工具
+├── config/                     # ⚙️ 配置文件
+├── data/                       # 💾 数据目录（运行时生成）
+├── images/                     # 🖼️ 图片目录
+├── tools/                      # 🔧 独立工具脚本
+│   ├── calculator.py
+│   ├── fetch_page.py
+│   ├── image_to_text.py
+│   └── vision_tool.py
+├── examples/                   # 📝 示例和测试脚本
+│   ├── main.py
+│   ├── demo_query.py
+│   ├── test_api.py
+│   ├── test_realtime.py
+│   ├── test_subagent.py
+│   └── function_calling_demo.py
+├── .env.example
+├── .gitignore
+├── .mcp.json
+├── CLAUDE.md
+└── requirements.txt
+```
+
 ## 开发命令
 
 ```bash
-python main.py                          # 入口（hello_world + add）
-python calculator.py                    # 命令行计算器
-python vision_tool.py images/<文件名>   # 多模态图片解析（当Read失败时用）
-python fetch_page.py <网址>             # 通过Edge浏览器抓取动态网页
+# 从 Crawler/ 目录运行
+cd Crawler/
+
+python examples/main.py                    # 入口（hello_world + add）
+python tools/calculator.py                 # 命令行计算器
+python tools/vision_tool.py images/<文件名> # 多模态图片解析
+python tools/fetch_page.py <网址>          # 通过Edge浏览器抓取动态网页
 ```
 
 ## AI 资讯爬虫系统
 
 ```bash
+cd Crawler/
+
 # 安装依赖
 pip install -r requirements.txt
 
@@ -37,27 +79,14 @@ python -m crawler status                # 系统状态
 python -m crawler digest                # 预览今日日报
 python -m crawler digest --send         # 生成并发送日报
 
+# 实时查询（立即去必应/B站/知乎搜索）
+python -m crawler query "绝区零"
+
 # 启动 API 服务（为前端准备）
 uvicorn crawler.api.server:app --host 127.0.0.1 --port 8000
 
 # 定时调度（保持终端运行）
 python -c "from crawler.scheduler.manager import SchedulerManager; SchedulerManager().start(); input('按回车停止...')"
-```
-
-## 项目架构
-
-```
-crawler/                    # 爬虫主包
-├── fetcher/                # 数据获取 (RSS/Web/Dynamic/API)
-├── parser/                 # 内容提取 (trafilatura/BS4)
-├── filter/                 # 去重+关键词+LLM评分
-├── aggregator/             # 摘要+日报构建
-├── llm/                    # LLM客户端 (DeepSeek+豆包)
-├── notifier/               # 通知渠道 (Telegram/微信/钉钉)
-├── scheduler/              # 定时调度
-├── storage/                # SQLite数据层
-├── api/                    # REST API（为前端预留）
-└── cli/                    # 命令行工具
 ```
 
 ## 配置说明
