@@ -39,6 +39,14 @@ export function getSources() {
   return api.get('/sources')
 }
 
+export function addSource(source) {
+  return api.post('/sources', { source })
+}
+
+export function removeSource(name) {
+  return api.delete(`/sources/${encodeURIComponent(name)}`)
+}
+
 // === 统计 ===
 export function getStats() {
   return api.get('/stats')

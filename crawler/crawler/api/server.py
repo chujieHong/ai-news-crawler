@@ -3,7 +3,7 @@
 import os
 import logging
 from contextlib import asynccontextmanager
-from typing import Optional
+from typing import Any, Optional
 
 from fastapi import FastAPI, HTTPException, Query, Depends, Request, Body
 from fastapi.middleware.cors import CORSMiddleware
@@ -87,7 +87,7 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_CORS_ORIGINS,
-    allow_methods=["GET", "POST"],
+    allow_methods=["GET", "POST", "DELETE"],
     allow_headers=["Authorization", "Content-Type"],
 )
 
@@ -147,9 +147,40 @@ def search_articles(
 @app.get("/api/v1/sources", dependencies=[Depends(verify_token)])
 def list_sources():
     """获取数据源列表。"""
-    from crawler.config import load_sources
-    sources = load_sources()
-    return {"sources": sources}
+    if not _scheduler:
+        raise HTTPException(status_code=503, detail="调度器未初始化")
+    return {"sources": _scheduler.get_sources()}
+
+
+@app.post("/api/v1/sources", dependencies=[Depends(verify_token)])
+async def add_source(request: Request):
+    """添加一个数据源，更新后调度器立即生效。"""
+    if not _scheduler:
+        raise HTTPException(status_code=503, detail="调度器未初始化")
+    try:
+        body = await request.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="请求体不是有效的 JSON")
+    source = body.get("source") if isinstance(body, dict) else None
+    if not isinstance(source, dict):
+        raise HTTPException(status_code=400, detail="请求体格式错误，需要 {\"source\": {...}}")
+    try:
+        sources = _scheduler.add_source(source)
+        return {"sources": sources, "message": f"数据源「{source.get('name', '')}」已添加"}
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.delete("/api/v1/sources/{name}", dependencies=[Depends(verify_token)])
+def remove_source(name: str):
+    """移除一个数据源，更新后调度器立即生效。"""
+    if not _scheduler:
+        raise HTTPException(status_code=503, detail="调度器未初始化")
+    try:
+        sources = _scheduler.remove_source(name)
+        return {"sources": sources, "message": f"数据源「{name}」已移除"}
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
 
 
 @app.get("/api/v1/stats", dependencies=[Depends(verify_token)])

@@ -7,7 +7,7 @@ from typing import Optional
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 
-from crawler.config import Config, load_sources
+from crawler.config import Config, load_sources, save_sources
 from crawler.scheduler.pipeline import CrawlPipeline
 from crawler.storage.models import CrawlSource
 
@@ -61,6 +61,69 @@ class SchedulerManager:
         current.remove(topic)
         self.update_topics(current)
         return current
+
+    # ---- 数据源管理 ----
+
+    def get_sources(self) -> list[dict]:
+        """获取当前数据源列表。"""
+        return load_sources()
+
+    def add_source(self, source_data: dict) -> list[dict]:
+        """添加一个数据源，返回更新后的完整列表。"""
+        current = self.get_sources()
+        name = source_data.get("name", "").strip()
+        if not name:
+            raise ValueError("数据源名称不能为空")
+        # 检查重名
+        if any(s.get("name") == name for s in current):
+            raise ValueError(f"数据源「{name}」已存在")
+        # 设置默认值
+        source = dict(source_data)
+        source["name"] = name
+        source.setdefault("type", "rss")
+        source.setdefault("enabled", True)
+        source.setdefault("schedule", "*/5 * * * *")
+        current.append(source)
+        save_sources(current)
+        # 重新调度
+        self._reschedule_source(source)
+        logger.info(f"数据源已添加: {name}")
+        return current
+
+    def remove_source(self, name: str) -> list[dict]:
+        """移除一个数据源，返回更新后的完整列表。"""
+        current = self.get_sources()
+        filtered = [s for s in current if s.get("name") != name]
+        if len(filtered) == len(current):
+            raise ValueError(f"数据源「{name}」不存在")
+        save_sources(filtered)
+        # 移除对应的调度任务
+        job_id = f"crawl_{name}"
+        if self.scheduler.get_job(job_id):
+            self.scheduler.remove_job(job_id)
+            logger.info(f"已移除调度任务: {name}")
+        logger.info(f"数据源已移除: {name}")
+        return filtered
+
+    def _reschedule_source(self, source_data: dict) -> None:
+        """为单个数据源添加或更新调度任务。"""
+        if not source_data.get("enabled", True):
+            return
+        source = CrawlSource(**source_data)
+        job_id = f"crawl_{source.name}"
+        # 移除旧任务（如果有）
+        if self.scheduler.get_job(job_id):
+            self.scheduler.remove_job(job_id)
+        # 添加新任务
+        self.scheduler.add_job(
+            func=self._crawl_source,
+            trigger=CronTrigger.from_crontab(source.schedule),
+            args=[source],
+            id=job_id,
+            name=f"抓取: {source.name}",
+            replace_existing=True,
+        )
+        logger.info(f"已调度: {source.name} ({source.schedule})")
 
     def start(self):
         """启动所有定时任务。"""

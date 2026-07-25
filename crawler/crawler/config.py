@@ -17,6 +17,7 @@ from crawler.constants import (
     DEFAULT_USER_AGENT,
     NOTIFICATIONS_FILE,
     SOURCES_FILE,
+    SOURCES_RUNTIME_FILE,
     TOPICS_FILE,
 )
 
@@ -240,12 +241,29 @@ class Config(BaseModel):
 
 
 def load_sources() -> list[dict]:
-    """加载数据源配置。"""
+    """加载数据源配置，优先使用运行时 sources.json（如果存在）。"""
+    # 运行时 sources.json 优先于 sources.yaml
+    if SOURCES_RUNTIME_FILE.exists():
+        try:
+            with open(SOURCES_RUNTIME_FILE, encoding="utf-8") as f:
+                data = json.load(f)
+            return data.get("sources", [])
+        except Exception:
+            logger = logging.getLogger(__name__)
+            logger.warning("读取 sources.json 失败，回退到 sources.yaml")
+    # 回退到 sources.yaml
     if SOURCES_FILE.exists():
         with open(SOURCES_FILE, encoding="utf-8") as f:
             data = yaml.safe_load(f) or {}
         return data.get("sources", [])
     return []
+
+
+def save_sources(sources: list[dict]) -> None:
+    """将数据源列表持久化到 data/sources.json，不修改 sources.yaml。"""
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    with open(SOURCES_RUNTIME_FILE, "w", encoding="utf-8", newline="\n") as f:
+        json.dump({"sources": sources}, f, ensure_ascii=False, indent=2)
 
 
 def load_notifications() -> dict:
