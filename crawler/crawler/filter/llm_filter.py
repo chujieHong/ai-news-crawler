@@ -21,7 +21,12 @@ class LLMFilter:
         self.threshold = threshold
 
     def score(self, article: Article) -> float:
-        """对文章进行相关性评分，返回 0.0-1.0。"""
+        """对文章进行相关性评分，返回 0.0-1.0。
+
+        策略：
+        - 无 LLM 配置时：默认通过（1.0）→ 由关键词过滤器兜底
+        - LLM 临时故障时：保守拒绝（略低于阈值）→ 避免垃圾文章涌入
+        """
         if not self.llm.is_available():
             return 1.0  # 没有 LLM 时默认通过
 
@@ -49,8 +54,14 @@ class LLMFilter:
             return max(0.0, min(1.0, score))
 
         except Exception as e:
-            logger.warning(f"LLM 评分失败 (将默认通过): {e}")
-            return 1.0
+            logger.warning(f"LLM 评分失败 (保守拒绝): {e}")
+            # 略低于阈值 → 此条暂不收录，下次 LLM 恢复后可重新处理
+            return max(0.0, self.threshold - 0.05)
+
+    def update_interests(self, topics: list[str]) -> None:
+        """运行时更新兴趣主题词列表，无需重建对象。"""
+        self.interests = topics
+        logger.info(f"LLMFilter 主题词已更新: {len(topics)} 个")
 
     def is_relevant(self, article: Article) -> bool:
         """判断文章是否相关（评分 >= 阈值）。"""

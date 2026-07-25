@@ -1,14 +1,18 @@
 """FastAPI 应用 — 为前端提供 REST API。"""
 
 import os
+import logging
 from contextlib import asynccontextmanager
 from typing import Optional
 
-from fastapi import FastAPI, HTTPException, Query, Depends, Request
+from fastapi import FastAPI, HTTPException, Query, Depends, Request, Body
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 
+logger = logging.getLogger(__name__)
+
 from crawler.storage.database import initialize_db
+from crawler.scheduler.manager import SchedulerManager
 from crawler.storage.repository import ArticleRepository
 
 security = HTTPBearer(auto_error=False)
@@ -20,7 +24,19 @@ _CORS_ORIGINS = os.getenv(
 ).split(",")
 
 
-def verify_token(credentials: Optional[HTTPAuthorizationCredentials] = Depends(security)):
+def get_repo():
+    """FastAPI 依赖：创建 ArticleRepository，请求结束后关闭连接。"""
+    repo = ArticleRepository()
+    try:
+        yield repo
+    finally:
+        repo.close()
+
+
+async def verify_token(
+    request: Request,
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security),
+):
     """API Token 鉴权。
 
     - 配置了 API_TOKEN 环境变量时：必须提供 Bearer Token
@@ -30,14 +46,35 @@ def verify_token(credentials: Optional[HTTPAuthorizationCredentials] = Depends(s
     if expected:
         if not credentials or credentials.credentials != expected:
             raise HTTPException(status_code=401, detail="Invalid API Token")
-    # 无 Token 配置时，鉴权放行（依赖 CORS + 网络层安全）
+    else:
+        # 无 Token 配置时，只允许本地回环访问
+        client_host = request.client.host if request.client else ""
+        if client_host not in ("127.0.0.1", "::1", "localhost"):
+            raise HTTPException(
+                status_code=403,
+                detail="API 未配置访问令牌，仅允许本地访问。请设置 API_TOKEN 环境变量。",
+            )
     return True
+
+
+# 全局调度器引用（供 API 端点控制）
+_scheduler: Optional[SchedulerManager] = None
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    global _scheduler
     initialize_db()
+    # 启动定时调度器（后台不间断抓取），默认开启
+    _scheduler = SchedulerManager()
+    _scheduler.start()
+    logger.info("定时调度器已启动，爬虫将持续运行")
     yield
+    # 关闭时停止调度
+    if _scheduler:
+        _scheduler.stop()
+        _scheduler = None
+    logger.info("调度器已停止")
 
 
 app = FastAPI(
@@ -62,9 +99,9 @@ def list_articles(
     source: Optional[str] = None,
     category: Optional[str] = None,
     days: Optional[int] = None,
+    repo: ArticleRepository = Depends(get_repo),
 ):
     """获取文章列表，支持 SQL 层分页和过滤。"""
-    repo = ArticleRepository()
     articles, total = repo.list_articles(
         page=page,
         page_size=page_size,
@@ -81,9 +118,8 @@ def list_articles(
 
 
 @app.get("/api/v1/articles/{article_id}", dependencies=[Depends(verify_token)])
-def get_article(article_id: int):
+def get_article(article_id: int, repo: ArticleRepository = Depends(get_repo)):
     """获取单篇文章详情（O(1) 主键查找）。"""
-    repo = ArticleRepository()
     article = repo.get_by_id(article_id)
     if not article:
         raise HTTPException(status_code=404, detail="文章不存在")
@@ -95,9 +131,9 @@ def search_articles(
     q: str = Query(..., min_length=1),
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
+    repo: ArticleRepository = Depends(get_repo),
 ):
     """全文搜索文章（FTS5 + SQL 层分页）。"""
-    repo = ArticleRepository()
     results, total = repo.search_paginated(q, page=page, page_size=page_size)
     return {
         "total": total,
@@ -117,18 +153,15 @@ def list_sources():
 
 
 @app.get("/api/v1/stats", dependencies=[Depends(verify_token)])
-def get_stats():
+def get_stats(repo: ArticleRepository = Depends(get_repo)):
     """获取统计信息。"""
-    from crawler.storage.database import get_connection
-    conn = get_connection()
-    total = conn.execute("SELECT COUNT(*) FROM articles").fetchone()[0]
-    today = conn.execute(
+    total = repo.conn.execute("SELECT COUNT(*) FROM articles").fetchone()[0]
+    today = repo.conn.execute(
         "SELECT COUNT(*) FROM articles WHERE date(fetched_at) = date('now')"
     ).fetchone()[0]
-    sources = conn.execute(
+    sources = repo.conn.execute(
         "SELECT source, COUNT(*) as cnt FROM articles GROUP BY source ORDER BY cnt DESC"
     ).fetchall()
-    conn.close()
 
     return {
         "total_articles": total,
@@ -150,6 +183,59 @@ def trigger_crawl():
 
     threading.Thread(target=_run, daemon=True).start()
     return {"status": "started", "message": "抓取任务已启动"}
+
+
+@app.get("/api/v1/scheduler/status", dependencies=[Depends(verify_token)])
+def get_scheduler_status():
+    """获取调度器状态（运行中/已暂停）。"""
+    if not _scheduler:
+        return {"running": False, "paused": False}
+    return {
+        "running": True,
+        "paused": _scheduler.is_paused,
+    }
+
+
+@app.post("/api/v1/scheduler/toggle", dependencies=[Depends(verify_token)])
+def toggle_scheduler():
+    """切换调度器暂停/恢复状态。"""
+    if not _scheduler:
+        raise HTTPException(status_code=503, detail="调度器未初始化")
+    if _scheduler.is_paused:
+        _scheduler.resume()
+        return {"paused": False, "message": "自动抓取已恢复"}
+    else:
+        _scheduler.pause()
+        return {"paused": True, "message": "自动抓取已暂停"}
+
+
+@app.get("/api/v1/topics", dependencies=[Depends(verify_token)])
+def list_topics():
+    """获取所有主题词。"""
+    if not _scheduler:
+        raise HTTPException(status_code=503, detail="调度器未初始化")
+    return {"topics": _scheduler.get_topics()}
+
+
+@app.post("/api/v1/topics", dependencies=[Depends(verify_token)])
+def add_topic(topic: str = Body(..., embed=True)):
+    """添加一个主题词，更新后立即生效。"""
+    if not _scheduler:
+        raise HTTPException(status_code=503, detail="调度器未初始化")
+    topic = topic.strip()
+    if not topic:
+        raise HTTPException(status_code=400, detail="主题词不能为空")
+    topics = _scheduler.add_topic(topic)
+    return {"topics": topics, "message": f"主题词「{topic}」已添加"}
+
+
+@app.delete("/api/v1/topics/{topic}", dependencies=[Depends(verify_token)])
+def remove_topic(topic: str):
+    """移除一个主题词，更新后立即生效。"""
+    if not _scheduler:
+        raise HTTPException(status_code=503, detail="调度器未初始化")
+    topics = _scheduler.remove_topic(topic)
+    return {"topics": topics, "message": f"主题词「{topic}」已移除"}
 
 
 def _article_to_dict(article, full: bool = False) -> dict:

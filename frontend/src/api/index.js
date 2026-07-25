@@ -1,0 +1,74 @@
+import axios from 'axios'
+
+const api = axios.create({
+  baseURL: '/api/v1',
+  timeout: 15000,
+})
+
+// 可选：从 localStorage 读取 token
+const token = localStorage.getItem('api_token')
+if (token) {
+  api.defaults.headers.common['Authorization'] = `Bearer ${token}`
+}
+
+export function setToken(token) {
+  if (token) {
+    localStorage.setItem('api_token', token)
+    api.defaults.headers.common['Authorization'] = `Bearer ${token}`
+  } else {
+    localStorage.removeItem('api_token')
+    delete api.defaults.headers.common['Authorization']
+  }
+}
+
+// === 文章相关 ===
+export function getArticles(params = {}) {
+  return api.get('/articles', { params })
+}
+
+export function getArticle(id) {
+  return api.get(`/articles/${id}`)
+}
+
+export function searchArticles(q, params = {}) {
+  return api.get('/articles/search', { params: { q, ...params } })
+}
+
+// === 数据源 ===
+export function getSources() {
+  return api.get('/sources')
+}
+
+// === 统计 ===
+export function getStats() {
+  return api.get('/stats')
+}
+
+// === 手动触发抓取 ===
+export function triggerCrawl() {
+  return api.post('/crawl/run')
+}
+
+// === 调度器控制 ===
+export function getSchedulerStatus() {
+  return api.get('/scheduler/status')
+}
+
+export function toggleScheduler() {
+  return api.post('/scheduler/toggle')
+}
+
+// === 主题词管理 ===
+export function getTopics() {
+  return api.get('/topics')
+}
+
+export function addTopic(topic) {
+  return api.post('/topics', { topic })
+}
+
+export function removeTopic(topic) {
+  return api.delete(`/topics/${encodeURIComponent(topic)}`)
+}
+
+export default api

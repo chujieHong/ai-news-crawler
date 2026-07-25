@@ -1,5 +1,6 @@
 """配置加载器：加载 YAML 配置，解析环境变量，验证配置结构。"""
 
+import json
 import os
 import re
 from pathlib import Path
@@ -10,11 +11,13 @@ from pydantic import BaseModel, Field
 
 from crawler.constants import (
     CONFIG_FILE,
+    DATA_DIR,
     DEFAULT_INTERESTS,
     DEFAULT_LLM_CONFIG,
     DEFAULT_USER_AGENT,
     NOTIFICATIONS_FILE,
     SOURCES_FILE,
+    TOPICS_FILE,
 )
 
 
@@ -121,9 +124,30 @@ class Config(BaseModel):
 
     @classmethod
     def load(cls) -> "Config":
-        """从 YAML 文件加载配置，环境变量覆盖占位符，缺失值使用默认值。"""
+        """从 YAML 文件加载配置，环境变量覆盖占位符，缺失值使用默认值。
+
+        通知渠道配置同时支持两个来源（优先级 config.yaml > notifications.yaml）：
+        1. config.yaml 的 notifications.channels 段
+        2. 独立的 notifications.yaml 文件（向后兼容）
+        """
         config_data = cls._load_config_file()
         config = cls(**config_data)
+
+        # 如果 config.yaml 中没有 channels，尝试从 notifications.yaml 加载
+        if not config.notifications.channels:
+            notif_data = cls._load_notifications_file()
+            if notif_data and notif_data.get("channels"):
+                config.notifications.channels = [
+                    NotificationChannel(**ch) for ch in notif_data["channels"]
+                ]
+            # 也合并 digest_schedule（notifications.yaml 可能覆盖）
+            if notif_data and notif_data.get("digest_schedule"):
+                config.notifications.digest_schedule = notif_data["digest_schedule"]
+
+        # 从独立的 topics.json 合并运行时主题词（优先于 config.yaml）
+        topics = cls._load_runtime_topics()
+        if topics is not None:
+            config.interests.topics = topics
 
         # 解析 LLM 中的环境变量占位符 ${VAR_NAME}
         for provider_name in config.llm.provider_order:
@@ -184,6 +208,36 @@ class Config(BaseModel):
 
         return re.sub(r"\$\{(\w+)\}", _replace, value)
 
+    @staticmethod
+    def _load_notifications_file() -> dict:
+        """加载独立的 notifications.yaml 文件（向后兼容）。"""
+        from crawler.constants import NOTIFICATIONS_FILE
+        if NOTIFICATIONS_FILE.exists():
+            with open(NOTIFICATIONS_FILE, encoding="utf-8") as f:
+                return yaml.safe_load(f) or {}
+        return {}
+
+
+    @staticmethod
+    def save_topics(topics: list[str]) -> None:
+        """将主题词列表持久化到 data/topics.json，不修改 config.yaml。"""
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        with open(TOPICS_FILE, "w", encoding="utf-8", newline="\n") as f:
+            json.dump({"topics": topics}, f, ensure_ascii=False, indent=2)
+
+    @staticmethod
+    def _load_runtime_topics() -> Optional[list[str]]:
+        """从 data/topics.json 加载运行时主题词，不存在返回 None。"""
+        if TOPICS_FILE.exists():
+            try:
+                with open(TOPICS_FILE, encoding="utf-8") as f:
+                    data = json.load(f)
+                return data.get("topics")
+            except Exception:
+                logger = logging.getLogger(__name__)
+                logger.warning("读取 topics.json 失败，使用 config.yaml 默认值")
+        return None
+
 
 def load_sources() -> list[dict]:
     """加载数据源配置。"""
@@ -195,7 +249,12 @@ def load_sources() -> list[dict]:
 
 
 def load_notifications() -> dict:
-    """加载通知配置。"""
+    """加载通知配置（兼容接口，优先使用 Config.load().notifications）。"""
+    import warnings
+    warnings.warn(
+        "load_notifications() 已弃用，请使用 Config.load().notifications",
+        DeprecationWarning, stacklevel=2,
+    )
     if NOTIFICATIONS_FILE.exists():
         with open(NOTIFICATIONS_FILE, encoding="utf-8") as f:
             return yaml.safe_load(f) or {}

@@ -17,6 +17,7 @@ NOTIFICATIONS_FILE = CONFIG_DIR / "notifications.yaml"
 DATA_DIR = PROJECT_ROOT / "data"
 DATABASE_PATH = DATA_DIR / "crawler.db"
 STATE_FILE = DATA_DIR / "state.json"
+TOPICS_FILE = DATA_DIR / "topics.json"
 LOG_DIR = DATA_DIR / "logs"
 
 # 确保数据目录存在
