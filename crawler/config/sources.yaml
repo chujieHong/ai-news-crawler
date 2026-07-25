@@ -19,7 +19,7 @@ sources:
   - name: "36kr_ai"
     type: "rss"
     url: "https://36kr.com/feed"
-    schedule: "*/360 * * * *"          # 每6小时
+    schedule: "*/5 * * * *"          # 每5分钟
     category: "行业动态"
     enabled: true
     weight: 2
@@ -28,7 +28,7 @@ sources:
   - name: "机器之心"
     type: "rss"
     url: "https://www.jiqizhixin.com/rss"
-    schedule: "*/360 * * * *"          # 每6小时
+    schedule: "*/5 * * * *"          # 每5分钟
     category: "行业动态"
     enabled: true
     weight: 2
@@ -36,7 +36,7 @@ sources:
   - name: "量子位"
     type: "rss"
     url: "https://www.qbitai.com/feed"
-    schedule: "*/360 * * * *"          # 每6小时
+    schedule: "*/5 * * * *"          # 每5分钟
     category: "行业动态"
     enabled: true
     weight: 3
@@ -45,7 +45,7 @@ sources:
   - name: "InfoQ中国_AI"
     type: "rss"
     url: "https://www.infoq.cn/feed"
-    schedule: "*/360 * * * *"          # 每6小时
+    schedule: "*/5 * * * *"          # 每5分钟
     category: "技术前沿"
     enabled: true
     weight: 2
@@ -54,7 +54,7 @@ sources:
   - name: "OpenAI_Blog"
     type: "rss"
     url: "https://openai.com/blog/rss.xml"
-    schedule: "0 9 * * *"             # 每天9:00
+    schedule: "*/5 * * * *"             # 每5分钟
     category: "竞品动态"
     enabled: true
     weight: 3
@@ -63,7 +63,7 @@ sources:
   - name: "少数派"
     type: "rss"
     url: "https://sspai.com/feed"
-    schedule: "*/360 * * * *"          # 每6小时
+    schedule: "0 */6 * * *"          # 每6小时
     category: "科技资讯"
     enabled: false
     weight: 1
@@ -84,7 +84,7 @@ sources:
   - name: "hackernews"
     type: "api"
     url: "https://hacker-news.firebaseio.com/v0/topstories.json"
-    schedule: "*/180 * * * *"          # 每3小时
+    schedule: "*/5 * * * *"          # 每5分钟
     category: "国际动态"
     enabled: true
     weight: 1
@@ -95,7 +95,7 @@ sources:
   - name: "知乎热榜_科技"
     type: "api"
     url: "https://www.zhihu.com/api/v3/feed/topstory/hot-lists/total"
-    schedule: "*/180 * * * *"          # 每3小时
+    schedule: "0 */3 * * *"          # 每3小时
     category: "社区讨论"
     enabled: false
     weight: 1
@@ -115,7 +115,7 @@ sources:
   - name: "B站_AI"
     type: "dynamic"
     url: "https://search.bilibili.com/all?keyword=%E4%BA%BA%E5%B7%A5%E6%99%BA%E8%83%BD"
-    schedule: "*/360 * * * *"          # 每6小时
+    schedule: "*/5 * * * *"          # 每5分钟
     category: "视频内容"
     enabled: true
     weight: 2
@@ -128,7 +128,7 @@ sources:
   - name: "B站_LLM"
     type: "dynamic"
     url: "https://search.bilibili.com/all?keyword=%E5%A4%A7%E6%A8%A1%E5%9E%8B"
-    schedule: "*/360 * * * *"          # 每6小时
+    schedule: "*/5 * * * *"          # 每5分钟
     category: "视频内容"
     enabled: true
     weight: 2
@@ -141,7 +141,7 @@ sources:
   - name: "B站_AI编程"
     type: "dynamic"
     url: "https://search.bilibili.com/all?keyword=AI%E7%BC%96%E7%A8%8B"
-    schedule: "*/720 * * * *"          # 每12小时
+    schedule: "0 */12 * * *"          # 每12小时
     category: "视频内容"
     enabled: false
     weight: 1
@@ -158,7 +158,7 @@ sources:
   - name: "HuggingFace_Papers"
     type: "dynamic"
     url: "https://huggingface.co/papers"
-    schedule: "0 10 * * *"            # 每天10:00
+    schedule: "*/5 * * * *"            # 每5分钟
     category: "学术前沿"
     enabled: true
     weight: 3
@@ -171,7 +171,7 @@ sources:
   - name: "deepseek_blog"
     type: "web"
     url: "https://www.deepseek.com/blog"
-    schedule: "*/360 * * * *"
+    schedule: "0 */6 * * *"
     category: "竞品动态"
     enabled: false
     weight: 3

@@ -18,3 +18,7 @@ class BaseFetcher(ABC):
 
     def get_name(self) -> str:
         return self.__class__.__name__
+
+    def close(self):
+        """释放资源。子类如有 HTTP 连接池等资源应覆盖此方法。"""
+        pass

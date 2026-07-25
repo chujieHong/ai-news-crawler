@@ -60,7 +60,8 @@ class WeComNotifier(BaseNotifier):
                     return False
                 return True
         except Exception as e:
-            logger.error(f"企业微信发送失败: {e}")
+            logger.error("企业微信发送失败")
+            logger.debug(f"企业微信发送失败详情: {e}")
             return False
 
 
@@ -87,5 +88,6 @@ class ServerChanNotifier(BaseNotifier):
                 resp.raise_for_status()
                 return True
         except Exception as e:
-            logger.error(f"Server酱 发送失败: {e}")
+            logger.error("Server酱 发送失败")
+            logger.debug(f"Server酱 发送失败详情: {e}")
             return False

@@ -9,7 +9,7 @@ from rich.console import Console
 from rich.table import Table
 from rich.markdown import Markdown
 
-from crawler.config import Config, load_sources, load_notifications
+from crawler.config import Config, load_sources
 from crawler.scheduler.pipeline import CrawlPipeline
 from crawler.storage.database import get_connection
 from crawler.storage.models import CrawlSource
@@ -293,9 +293,9 @@ def config_cmd(action):
             console.print(f"  {status_str} [{s['type']}] {s['name']} -> {s['url']}")
 
     elif action == "notifications":
-        notif = load_notifications()
-        console.print(f"  模式: {notif.get('default_mode', 'digest')}")
-        console.print(f"  日报时间: {notif.get('digest_schedule', '-')}")
-        for ch in notif.get("channels", []):
-            enabled = "✅" if ch.get("enabled") else "⛔"
-            console.print(f"  {enabled} {ch['type']} ({ch['name']})")
+        notif = Config.load().notifications
+        console.print(f"  模式: {notif.default_mode}")
+        console.print(f"  日报时间: {notif.digest_schedule}")
+        for ch in notif.channels:
+            enabled = "✅" if ch.enabled else "⛔"
+            console.print(f"  {enabled} {ch.type} ({ch.name})")

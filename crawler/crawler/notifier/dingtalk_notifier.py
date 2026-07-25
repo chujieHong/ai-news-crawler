@@ -78,5 +78,6 @@ class DingTalkNotifier(BaseNotifier):
                     return False
                 return True
         except Exception as e:
-            logger.error(f"钉钉发送失败: {e}")
+            logger.error("钉钉发送失败")
+            logger.debug(f"钉钉发送失败详情: {e}")
             return False

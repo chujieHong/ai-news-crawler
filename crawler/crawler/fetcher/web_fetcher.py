@@ -16,9 +16,11 @@ class WebFetcher(BaseFetcher):
 
     def __init__(self, timeout: int = 30, max_retries: int = 3,
                  user_agent: str = DEFAULT_USER_AGENT,
+                 request_delay: float = 2.0,
                  proxy_manager: Optional[ProxyManager] = None):
         self.timeout = timeout
         self.max_retries = max_retries
+        self.request_delay = request_delay
         self.proxy_manager = proxy_manager
         # 复用 Client 以获得连接池优势
         self._client = httpx.Client(
@@ -66,6 +68,9 @@ class WebFetcher(BaseFetcher):
         proxy = self.proxy_manager.get_proxy() if self.proxy_manager else None
 
         for attempt in range(self.max_retries):
+            # 请求间隔，降低被反爬概率
+            if attempt > 0 or self.request_delay > 0:
+                time.sleep(self.request_delay)
             try:
                 client = self._get_client(proxy)
                 resp = client.get(url)

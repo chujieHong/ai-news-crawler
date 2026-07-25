@@ -22,6 +22,9 @@ python-dotenv>=1.0.0
 # === Storage ===
 pydantic>=2.13.0
 
+# === Dynamic Rendering (Playwright for JS-heavy pages) ===
+playwright>=1.48.0
+
 # === API (for future frontend) ===
 fastapi>=0.115.0
 uvicorn>=0.30.0

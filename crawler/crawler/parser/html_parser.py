@@ -5,7 +5,7 @@
 2. 列表模式 — parse_list() 从列表页提取多篇文章（搜索结果/论文列表等）
 """
 
-from urllib.parse import urljoin, urlparse
+from urllib.parse import urljoin, urlparse, urlencode, parse_qs
 
 from bs4 import BeautifulSoup
 
@@ -227,8 +227,17 @@ class HtmlParser(BaseParser):
         return ""
 
 
+# 已知追踪参数名（添加到此处即可过滤更多）
+_TRACKING_PARAMS = {
+    "spm", "from", "ref", "utm_source", "utm_medium", "utm_campaign",
+    "utm_term", "utm_content", "fbclid", "gclid", "gclsrc", "dclid",
+    "gbraid", "wbraid", "msclkid", "mc_cid", "mc_eid", "source",
+    "gi", "trk", "sc_channel", "sc_campaign",
+}
+
+
 def _normalize_url(href: str, base_url: str) -> str:
-    """规范化链接：处理相对路径、协议省略等。"""
+    """规范化链接：处理相对路径、协议省略、移除非必须追踪参数。"""
     if not href:
         return ""
     # //www.example.com/path → https://www.example.com/path
@@ -237,4 +246,18 @@ def _normalize_url(href: str, base_url: str) -> str:
     # /path → https://domain/path
     elif not href.startswith("http"):
         href = urljoin(base_url, href)
-    return href.split("?spm")[0].split("?from")[0].split("?ref")[0]  # 去掉追踪参数
+
+    # 移除常见的追踪参数
+    try:
+        parsed = urlparse(href)
+        if parsed.query:
+            params = parse_qs(parsed.query)
+            cleaned = {k: v for k, v in params.items() if k not in _TRACKING_PARAMS}
+            if cleaned:
+                href = parsed._replace(query=urlencode(cleaned, doseq=True)).geturl()
+            else:
+                href = parsed._replace(query="").geturl()
+    except Exception:
+        pass  # URL 解析失败时返回原始链接
+
+    return href

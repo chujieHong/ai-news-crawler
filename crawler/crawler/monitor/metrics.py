@@ -6,6 +6,7 @@
 import json
 import os
 import time
+import threading
 import logging
 from collections import defaultdict
 from datetime import datetime, timedelta
@@ -28,6 +29,7 @@ class MetricsCollector:
     def __init__(self, file_path: str = "./data/metrics.json", retention_hours: int = 168):
         self.file_path = Path(file_path)
         self.retention_hours = retention_hours
+        self._lock = threading.Lock()
         self._metrics = self._load()
 
     # ------------------------------------------------------------------
@@ -36,7 +38,14 @@ class MetricsCollector:
 
     def record_request(self, source: str, success: bool, latency_ms: float,
                        articles_count: int = 0, error: str = ""):
-        """记录一次请求结果。"""
+        """记录一次请求结果。线程安全。"""
+        with self._lock:
+            self._record_request_locked(source, success, latency_ms, articles_count, error)
+            self._save()
+
+    def _record_request_locked(self, source: str, success: bool, latency_ms: float,
+                                articles_count: int = 0, error: str = ""):
+        """record_request 的加锁内部实现（已持有锁时调用）。"""
         now = time.time()
         hour_key = datetime.now().strftime("%Y-%m-%dT%H:00:00")
 
@@ -83,8 +92,6 @@ class MetricsCollector:
 
         # 清理过期明细
         self._prune_hourly()
-
-        self._save()
 
     def record_error(self, source: str, error: str):
         """快捷记录一次失败。"""
@@ -135,9 +142,10 @@ class MetricsCollector:
         }
 
     def reset(self):
-        """重置所有指标。"""
-        self._metrics = self._empty()
-        self._save()
+        """重置所有指标。线程安全。"""
+        with self._lock:
+            self._metrics = self._empty()
+            self._save()
 
     # ------------------------------------------------------------------
     # 内部方法

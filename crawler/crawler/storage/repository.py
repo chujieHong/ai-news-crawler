@@ -21,6 +21,15 @@ class ArticleRepository:
             self._conn = get_connection()
         return self._conn
 
+    def close(self):
+        """显式关闭数据库连接。"""
+        if self._conn is not None:
+            try:
+                self._conn.close()
+            except Exception:
+                pass
+            self._conn = None
+
     def save(self, article: Article) -> int:
         """保存文章，重复 URL 则更新。"""
         self.conn.execute(
@@ -132,6 +141,17 @@ class ArticleRepository:
         ).fetchall()
         return [self._row_to_article(r) for r in rows]
 
+    @staticmethod
+    def _build_where_clause(conditions: list[str], params: list) -> str:
+        """安全地构建 WHERE 子句。
+
+        conditions 中的占位符必须使用 ? 参数化，对应的值在 params 中。
+        永远不要将用户输入直接拼接到 conditions 中。
+        """
+        if not conditions:
+            return "", params
+        return "WHERE " + " AND ".join(conditions), params
+
     def list_articles(
         self,
         page: int = 1,
@@ -158,20 +178,20 @@ class ArticleRepository:
             conditions.append("fetched_at >= datetime('now', ?)")
             params.append(f"-{days} days")
 
-        where = "WHERE " + " AND ".join(conditions) if conditions else ""
+        where_clause, where_params = self._build_where_clause(conditions, params)
 
         # 总数
         total = self.conn.execute(
-            f"SELECT COUNT(*) FROM articles {where}", params
+            f"SELECT COUNT(*) FROM articles {where_clause}", where_params
         ).fetchone()[0]
 
         # 分页数据
         offset = (page - 1) * page_size
         rows = self.conn.execute(
-            f"""SELECT * FROM articles {where}
+            f"""SELECT * FROM articles {where_clause}
                ORDER BY published DESC NULLS LAST, fetched_at DESC
                LIMIT ? OFFSET ?""",
-            params + [page_size, offset],
+            where_params + [page_size, offset],
         ).fetchall()
 
         return [self._row_to_article(r) for r in rows], total
@@ -262,6 +282,15 @@ class DigestRepository:
             self._conn = get_connection()
         return self._conn
 
+    def close(self):
+        """显式关闭数据库连接。"""
+        if self._conn is not None:
+            try:
+                self._conn.close()
+            except Exception:
+                pass
+            self._conn = None
+
     def save(self, digest: Digest, article_ids: list[int]) -> int:
         cursor = self.conn.execute(
             """INSERT INTO digests (title, period_start, period_end, summary)
@@ -289,6 +318,15 @@ class SourceStateRepository:
         if self._conn is None:
             self._conn = get_connection()
         return self._conn
+
+    def close(self):
+        """显式关闭数据库连接。"""
+        if self._conn is not None:
+            try:
+                self._conn.close()
+            except Exception:
+                pass
+            self._conn = None
 
     def get_cursor(self, source_name: str) -> Optional[str]:
         row = self.conn.execute(

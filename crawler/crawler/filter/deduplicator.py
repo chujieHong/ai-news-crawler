@@ -7,11 +7,12 @@ SimHash 使用真正的局部敏感哈希（LSH）算法：
 
 import hashlib
 import re
+import threading
 from typing import Optional
 
 
 class Deduplicator:
-    """文章去重，支持 URL 和内容指纹两种方式。"""
+    """文章去重，支持 URL 和内容指纹两种方式。线程安全。"""
 
     def __init__(self, method: str = "url_simhash", simhash_threshold: int = 8):
         """
@@ -24,32 +25,35 @@ class Deduplicator:
         """
         self.method = method
         self.simhash_threshold = simhash_threshold
+        self._lock = threading.Lock()
         self._seen_urls: set[str] = set()
         # 改用 dict[int, list[int]] 按 bit_count 分桶索引，加速邻近查找
         self._seen_fingerprints: dict[int, list[int]] = {}
 
     def is_duplicate(self, article) -> bool:
-        """判断文章是否重复。"""
-        if self.method in ("url", "url_simhash"):
-            if self._check_url(article):
-                return True
+        """判断文章是否重复。线程安全。"""
+        with self._lock:
+            if self.method in ("url", "url_simhash"):
+                if self._check_url(article):
+                    return True
 
-        if self.method in ("simhash", "url_simhash"):
-            if self._check_simhash(article):
-                return True
+            if self.method in ("simhash", "url_simhash"):
+                if self._check_simhash(article):
+                    return True
 
-        return False
+            return False
 
     def mark_seen(self, article):
-        """标记文章为已见。"""
-        if self.method in ("url", "url_simhash"):
-            self._seen_urls.add(article.url)
+        """标记文章为已见。线程安全。"""
+        with self._lock:
+            if self.method in ("url", "url_simhash"):
+                self._seen_urls.add(article.url)
 
-        if self.method in ("simhash", "url_simhash"):
-            fp = self._compute_simhash(article.content_text)
-            if fp is not None:
-                bit_count = fp.bit_count()
-                self._seen_fingerprints.setdefault(bit_count, []).append(fp)
+            if self.method in ("simhash", "url_simhash"):
+                fp = self._compute_simhash(article.content_text)
+                if fp is not None:
+                    bit_count = fp.bit_count()
+                    self._seen_fingerprints.setdefault(bit_count, []).append(fp)
 
     def _check_url(self, article) -> bool:
         return article.url in self._seen_urls
@@ -127,20 +131,22 @@ class Deduplicator:
     def load_existing(self, urls: list[str], fingerprints: list[str]):
         """从已有数据加载已见集合。
 
-        注意：旧的 MD5-截断指纹与新的 SimHash 不兼容，
-        旧指纹会被安全跳过（无法解析为 int 64 的忽略），
-        新抓取文章会逐步替换为真正的 SimHash。
+        兼容旧版 MD5 截断指纹（不超过 12 hex 字符）：
+        - 旧指纹只做精确匹配，不参与 SimHash 模糊去重
+        - 新 SimHash 指纹（16 hex 字符 = 64-bit）正常参与近似匹配
         """
         self._seen_urls.update(urls)
         for fp in fingerprints:
             if not fp:
                 continue
             try:
-                # 尝试解析旧的 16 字符 hex MD5 截断（向后兼容）
                 hash_int = int(fp, 16)
-                # 旧指纹是 MD5 不是 LSH，无法用于近似匹配，
-                # 但仍然加载以保持 URL 去重不受影响
-                bit_count = hash_int.bit_count()
-                self._seen_fingerprints.setdefault(bit_count, []).append(hash_int)
+                # 旧版 MD5 截断指纹 → 精确匹配
+                if len(fp) <= 12:
+                    self._seen_urls.add(f"__old_fp__{hash_int}")
+                else:
+                    # SimHash 指纹 → 分桶索引用于近似匹配
+                    bit_count = hash_int.bit_count()
+                    self._seen_fingerprints.setdefault(bit_count, []).append(hash_int)
             except ValueError:
                 continue

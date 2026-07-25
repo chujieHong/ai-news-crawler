@@ -73,7 +73,8 @@ class CrawlPipeline:
                 timeout=c.timeout, proxy_manager=self.proxy_manager,
             ),
             SourceType.WEB: WebFetcher(
-                timeout=c.timeout, max_retries=c.max_retries, proxy_manager=self.proxy_manager,
+                timeout=c.timeout, max_retries=c.max_retries,
+                request_delay=c.request_delay, proxy_manager=self.proxy_manager,
             ),
             SourceType.DYNAMIC: DynamicFetcher(
                 timeout=c.timeout * 1000, proxy_manager=self.proxy_manager,
@@ -172,6 +173,7 @@ class CrawlPipeline:
         except Exception as e:
             logger.error(f"抓取失败 {source.name}: {e}")
             self._record_metrics(source.name, False, _elapsed_ms(start_time), error=str(e))
+            logger.debug(f"抓取失败 {source.name} 详细: ", exc_info=True)
             return 0
 
         if not raw_articles:
@@ -247,7 +249,6 @@ class CrawlPipeline:
             try:
                 article_id = self.article_repo.save(article)
                 saved_ids.append(article_id)
-
                 # 更新摘要和评分
                 if article.summary:
                     self.article_repo.update_summary(
@@ -301,6 +302,22 @@ class CrawlPipeline:
     # ------------------------------------------------------------------
     # 内部方法
     # ------------------------------------------------------------------
+
+    def close(self):
+        """释放所有资源（HTTP 连接池、数据库连接等）。"""
+        for fetcher in self.fetchers.values():
+            try:
+                fetcher.close()
+            except Exception:
+                pass
+        try:
+            self.article_repo.close()
+        except Exception:
+            pass
+        try:
+            self.digest_repo.close()
+        except Exception:
+            pass
 
     def _record_metrics(self, source: str, success: bool, latency_ms: float,
                         articles_count: int = 0, error: str = ""):

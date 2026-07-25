@@ -89,6 +89,10 @@ class RssFetcher(BaseFetcher):
             category=source.category,
         )
 
+    def close(self):
+        """释放 httpx 连接池。"""
+        self._http.close()
+
     @staticmethod
     def _html_to_text(html: str) -> str:
         """HTML 转纯文本（使用 BS4 处理实体和标签）。"""

@@ -100,7 +100,7 @@ CREATE TABLE IF NOT EXISTS source_states (
 def get_connection(db_path: Optional[Path] = None) -> sqlite3.Connection:
     """获取数据库连接，确保表已创建。"""
     path = db_path or DATABASE_PATH
-    conn = sqlite3.connect(str(path))
+    conn = sqlite3.connect(str(path), check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA foreign_keys=ON")

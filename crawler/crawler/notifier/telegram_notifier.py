@@ -61,5 +61,6 @@ class TelegramNotifier(BaseNotifier):
                 resp.raise_for_status()
                 return True
         except Exception as e:
-            logger.error(f"Telegram 发送失败: {e}")
+            logger.error("Telegram 发送失败")
+            logger.debug(f"Telegram 发送失败详情: {e}")
             return False
