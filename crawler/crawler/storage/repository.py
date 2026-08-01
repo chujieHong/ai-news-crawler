@@ -88,13 +88,64 @@ class ArticleRepository:
         ).fetchall()
         return [self._row_to_article(r) for r in rows]
 
-    def search(self, query: str, limit: int = 20) -> list[Article]:
-        """全文搜索（使用 FTS5）。
+    # ---- 删除操作 ----
+
+    def delete_by_id(self, article_id: int) -> bool:
+        """删除单篇文章，返回是否成功。FTS 索引由触发器自动同步。"""
+        cursor = self.conn.execute("DELETE FROM articles WHERE id = ?", (article_id,))
+        self.conn.commit()
+        return cursor.rowcount > 0
+
+    def delete_by_ids(self, ids: list[int]) -> int:
+        """批量删除文章，返回删除数量。"""
+        if not ids:
+            return 0
+        placeholders = ",".join("?" * len(ids))
+        cursor = self.conn.execute(
+            f"DELETE FROM articles WHERE id IN ({placeholders})", ids
+        )
+        self.conn.commit()
+        return cursor.rowcount
+
+    def delete_by_topic(self, topic: str) -> int:
+        """删除匹配某个主题词的全部文章（title / keywords / content_text LIKE）。"""
+        pattern = f"%{topic}%"
+        cursor = self.conn.execute(
+            """DELETE FROM articles
+               WHERE title LIKE ? OR keywords LIKE ? OR content_text LIKE ?""",
+            (pattern, pattern, pattern),
+        )
+        self.conn.commit()
+        return cursor.rowcount
+
+    # ---- 搜索 ----
+        """全文搜索 — FTS5 优先，失败或零结果时回退 LIKE。
 
         对用户输入做安全转义，防止 FTS5 特殊字符（如 \", *, AND, OR）
         被误解析为查询语法导致报错。
+
+        FTS5 默认分词器不支持中文（需显式配置），中文查询时 FTS5 可能
+        返回 0 行，此时自动回退到 LIKE 做子串匹配。
         """
+        rows = self._try_fts5_search(query, limit)
+        if rows is not None:
+            return [self._row_to_article(r) for r in rows]
+
+        # FTS5 失败或 0 结果 → LIKE
+        like_pattern = f"%{query}%"
+        rows = self.conn.execute(
+            """SELECT * FROM articles
+               WHERE title LIKE ? OR content_text LIKE ?
+               ORDER BY fetched_at DESC LIMIT ?""",
+            (like_pattern, like_pattern, limit),
+        ).fetchall()
+        return [self._row_to_article(r) for r in rows]
+
+    def _try_fts5_search(self, query: str, limit: int) -> Optional[list[sqlite3.Row]]:
+        """尝试 FTS5 搜索，返回 None 表示需回退 LIKE。"""
         safe_query = self._sanitize_fts5_query(query)
+        if not safe_query or safe_query == '""':
+            return None
         try:
             rows = self.conn.execute(
                 """SELECT a.* FROM articles a
@@ -104,15 +155,11 @@ class ArticleRepository:
                 (safe_query, limit),
             ).fetchall()
         except Exception:
-            # FTS5 查询失败时退化为 LIKE 搜索
-            like_pattern = f"%{query}%"
-            rows = self.conn.execute(
-                """SELECT * FROM articles
-                   WHERE title LIKE ? OR content_text LIKE ?
-                   ORDER BY fetched_at DESC LIMIT ?""",
-                (like_pattern, like_pattern, limit),
-            ).fetchall()
-        return [self._row_to_article(r) for r in rows]
+            return None
+        # FTS5 成功但 0 结果（中文分词不匹配）→ 回退 LIKE
+        if not rows:
+            return None
+        return rows
 
     @staticmethod
     def _sanitize_fts5_query(query: str) -> str:
@@ -152,6 +199,22 @@ class ArticleRepository:
             return "", params
         return "WHERE " + " AND ".join(conditions), params
 
+    def get_topic_article_counts(self, topics: list[str]) -> dict[str, int]:
+        """统计每个主题词匹配的文章数。
+
+        匹配逻辑：主题词出现在 title / keywords / content_text 任一字段中。
+        """
+        counts = {}
+        for topic in topics:
+            pattern = f"%{topic}%"
+            row = self.conn.execute(
+                """SELECT COUNT(*) FROM articles
+                   WHERE title LIKE ? OR keywords LIKE ? OR content_text LIKE ?""",
+                (pattern, pattern, pattern),
+            ).fetchone()
+            counts[topic] = row[0] if row else 0
+        return counts
+
     def list_articles(
         self,
         page: int = 1,
@@ -159,8 +222,9 @@ class ArticleRepository:
         source: str = "",
         category: str = "",
         days: int = 0,
+        topic: str = "",
     ) -> tuple[list[Article], int]:
-        """分页查询文章，支持按来源、分类、天数过滤。SQL 层分页。
+        """分页查询文章，支持按来源、分类、天数、主题词过滤。SQL 层分页。
 
         Returns:
             (articles, total_count)
@@ -177,6 +241,12 @@ class ArticleRepository:
         if days and days > 0:
             conditions.append("fetched_at >= datetime('now', ?)")
             params.append(f"-{days} days")
+        if topic:
+            pattern = f"%{topic}%"
+            conditions.append(
+                "(title LIKE ? OR keywords LIKE ? OR content_text LIKE ?)"
+            )
+            params.extend([pattern, pattern, pattern])
 
         where_clause, where_params = self._build_where_clause(conditions, params)
 
@@ -199,44 +269,50 @@ class ArticleRepository:
     def search_paginated(
         self, query: str, page: int = 1, page_size: int = 20
     ) -> tuple[list[Article], int]:
-        """分页全文搜索。
+        """分页全文搜索 — FTS5 优先，失败或零结果时回退 LIKE。
 
         Returns:
             (articles, total_count)
         """
+        # 先尝试 FTS5
         safe_query = self._sanitize_fts5_query(query)
         offset = (page - 1) * page_size
 
-        try:
-            total_row = self.conn.execute(
-                """SELECT COUNT(*) FROM articles a
-                   JOIN articles_fts fts ON a.id = fts.rowid
-                   WHERE articles_fts MATCH ?""",
-                (safe_query,),
-            ).fetchone()
-            total = total_row[0] if total_row else 0
+        if safe_query and safe_query != '""':
+            try:
+                total_row = self.conn.execute(
+                    """SELECT COUNT(*) FROM articles a
+                       JOIN articles_fts fts ON a.id = fts.rowid
+                       WHERE articles_fts MATCH ?""",
+                    (safe_query,),
+                ).fetchone()
+                total = total_row[0] if total_row else 0
 
-            rows = self.conn.execute(
-                """SELECT a.* FROM articles a
-                   JOIN articles_fts fts ON a.id = fts.rowid
-                   WHERE articles_fts MATCH ?
-                   ORDER BY rank LIMIT ? OFFSET ?""",
-                (safe_query, page_size, offset),
-            ).fetchall()
-        except Exception:
-            # FTS5 查询失败回退 LIKE
-            like = f"%{query}%"
-            total = self.conn.execute(
-                """SELECT COUNT(*) FROM articles
-                   WHERE title LIKE ? OR content_text LIKE ?""",
-                (like, like),
-            ).fetchone()[0]
-            rows = self.conn.execute(
-                """SELECT * FROM articles
-                   WHERE title LIKE ? OR content_text LIKE ?
-                   ORDER BY fetched_at DESC LIMIT ? OFFSET ?""",
-                (like, like, page_size, offset),
-            ).fetchall()
+                if total > 0:
+                    rows = self.conn.execute(
+                        """SELECT a.* FROM articles a
+                           JOIN articles_fts fts ON a.id = fts.rowid
+                           WHERE articles_fts MATCH ?
+                           ORDER BY rank LIMIT ? OFFSET ?""",
+                        (safe_query, page_size, offset),
+                    ).fetchall()
+                    return [self._row_to_article(r) for r in rows], total
+            except Exception:
+                pass  # FTS5 失败 → 回退 LIKE
+
+        # FTS5 不可用 / 失败 / 零结果 → LIKE
+        like = f"%{query}%"
+        total = self.conn.execute(
+            """SELECT COUNT(*) FROM articles
+               WHERE title LIKE ? OR content_text LIKE ?""",
+            (like, like),
+        ).fetchone()[0]
+        rows = self.conn.execute(
+            """SELECT * FROM articles
+               WHERE title LIKE ? OR content_text LIKE ?
+               ORDER BY fetched_at DESC LIMIT ? OFFSET ?""",
+            (like, like, page_size, offset),
+        ).fetchall()
 
         return [self._row_to_article(r) for r in rows], total
 

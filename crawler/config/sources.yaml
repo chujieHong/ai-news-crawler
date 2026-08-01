@@ -109,6 +109,47 @@ sources:
         Referer: "https://www.zhihu.com"
 
   # ==================================================================
+  # B站 API 源 — 支持"相关推荐"递归扩展抓取（深度固定 1 层）
+  # 实际生效配置在 data/sources.json，此文件仅作为文档/回退兜底示例
+  #
+  # related_api            相关推荐接口 URL 模板，含 {aid} 占位符；非空即启用
+  # related_max            每个父视频最多检查的相关推荐条数
+  # related_parents_max    单次运行最多扩展的父视频数（控制请求量）
+  # related_articles_max   单次运行最多新增的相关推荐文章数
+  # related_delay          相关推荐请求间隔（秒），默认取 crawler.request_delay
+  #
+  # tags_api               标签接口 URL 模板，含 {aid} 占位符；非空即启用"标签兜底"
+  #                        （标题未含主题词时，标签含主题词同等通过）
+  # tags_max               每源每轮标签接口调用上限（防风控，默认 30）
+  # tags_delay             标签调用间隔（秒），默认取 crawler.request_delay
+  # ==================================================================
+  - name: "b站_示例源"
+    type: "api"
+    url: "https://api.bilibili.com/x/web-interface/search/type"
+    schedule: "*/10 * * * *"
+    category: "游戏"
+    enabled: false
+    weight: 2
+    api_params:
+      warmup_url: "https://www.bilibili.com/"
+      query_params:
+        search_type: "video"
+        keyword: "示例关键词"
+        page: 1
+        page_size: 30
+      data_path: "data.result"
+      headers:
+        Referer: "https://www.bilibili.com/"
+      related_api: "https://api.bilibili.com/x/web-interface/archive/related?aid={aid}"
+      related_max: 20
+      related_parents_max: 5
+      related_articles_max: 20
+      related_delay: 2.0
+      tags_api: "https://api.bilibili.com/x/tag/archive/tags?aid={aid}"
+      tags_max: 30
+      tags_delay: 2.0
+
+  # ==================================================================
   # Dynamic 类 — 需要浏览器渲染的页面（Playwright + Edge）
   # ==================================================================
 

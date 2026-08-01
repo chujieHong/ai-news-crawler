@@ -1,6 +1,7 @@
 """完整抓取流水线编排 — 抓取→解析→过滤→摘要→存储→通知。"""
 
 import logging
+import re
 import time
 from datetime import datetime
 from typing import Optional
@@ -27,10 +28,43 @@ from crawler.parser.html_parser import HtmlParser
 from crawler.parser.readability_parser import ReadabilityParser
 from crawler.parser.rss_parser import RssParser
 from crawler.storage.database import initialize_db
-from crawler.storage.models import CrawlSource, SourceType
+from crawler.storage.models import Article, CrawlSource, SourceType
 from crawler.storage.repository import ArticleRepository, DigestRepository
 
 logger = logging.getLogger(__name__)
+
+class _TagBudget:
+    """B站标签接口调用预算（每源每轮 30 次，防风控）。
+
+    先扣费再调用：调用失败也占用预算（风控成本按次计）。
+    标题已命中主题词的视频不消耗预算（快速通道）。
+    """
+
+    def __init__(self, limit: int):
+        self.limit = max(int(limit), 0)
+        self.used = 0
+
+    def acquire(self) -> bool:
+        """尝试获取一次预算，预算耗尽返回 False。"""
+        if self.used >= self.limit:
+            return False
+        self.used += 1
+        return True
+
+
+# B站 av 链接的 aid 提取（av 后跟数字，如 http://www.bilibili.com/video/av116976303211906）
+_AID_RE = re.compile(r"av(\d+)")
+
+
+def _extract_aid(url: str) -> Optional[str]:
+    """从 B站 av 链接中提取 AVID。
+
+    B站搜索 API 返回的 arcurl 是 av 格式（http://www.bilibili.com/video/av{aid}），
+    相关推荐接口支持 aid 参数。b23.tv 短链 / cheese 付费课程链接不含 av 数字，
+    返回 None（这些视频不做相关推荐扩展）。
+    """
+    m = _AID_RE.search(url or "")
+    return m.group(1) if m else None
 
 
 class CrawlPipeline:
@@ -98,11 +132,15 @@ class CrawlPipeline:
         urls, fps = self.article_repo.get_all_urls_and_fingerprints()
         self.dedup.load_existing(urls, fps)
 
-        # 关键词过滤
+        # 关键词过滤（静态模式 + 当前主题词派生模式）
         self.keyword_filter = KeywordFilter(
             include_patterns=self.config.interests.keywords_include,
             exclude_patterns=self.config.interests.keywords_exclude,
         )
+        # 将当前主题词也注入关键词过滤器
+        topics = self.config.interests.topics
+        if topics:
+            self.keyword_filter.update_patterns(topics=topics)
 
         # LLM 客户端 — 显式构建配置字典
         llm_cfg = {
@@ -154,6 +192,16 @@ class CrawlPipeline:
             except Exception as e:
                 logger.warning(f"通知器初始化失败 ({channel.name}): {e}")
 
+    def update_interests(self, topics: list[str]) -> None:
+        """运行时更新兴趣主题：同步更新关键词过滤器和 LLM 过滤器。
+
+        当用户通过 API 增删主题词时调用，确保关键词预筛和 LLM
+        语义过滤使用同一套主题词，避免出现「关键词放行但 LLM 意图拦截」
+        或「关键词误拦但 LLM 本可通过」的错位。
+        """
+        self.llm_filter.update_interests(topics)
+        self.keyword_filter.update_patterns(topics=topics)
+
     def run_source(self, source: CrawlSource) -> int:
         """对单个数据源执行完整流水线。"""
         logger.info(f"开始处理: {source.name} ({source.url})")
@@ -204,19 +252,23 @@ class CrawlPipeline:
         else:
             parsed = raw_articles
 
-        # 3. 去重 + 关键词过滤
+        # 3. 去重 + 关键词过滤（B站源：标题/搜索tag 未命中时回退完整标签兜底）
+        tag_budget = self._make_tag_budget(source)
         new_articles = []
         for article in parsed:
             if self.dedup.is_duplicate(article):
                 continue
-            if not self.keyword_filter.is_relevant(article):
+            if not self._is_acceptable(source, fetcher, tag_budget, article):
                 continue
-            self.dedup.mark_seen(article)
+            self.dedup.mark_seen(article)  # 只有最终通过才标记
             new_articles.append(article)
 
         if not new_articles:
             logger.info(f"{source.name}: 过滤后无新增")
             return 0
+
+        # 3.5 相关推荐扩展（仅 B站 API 源且配置了 related_api，深度固定 1 层）
+        new_articles = self._expand_related(source, fetcher, new_articles, tag_budget)
 
         # 4. LLM 评分 + 摘要
         processed = []
@@ -262,6 +314,155 @@ class CrawlPipeline:
         articles_count = len(saved_ids)
         self._record_metrics(source.name, True, _elapsed_ms(start_time), articles_count)
         return articles_count
+
+    def _expand_related(self, source: CrawlSource, fetcher,
+                        new_articles: list[Article],
+                        budget: Optional[_TagBudget] = None) -> list[Article]:
+        """对命中主题词的视频扩展"相关推荐"（B站 archive/related 接口）。
+
+        深度固定 1 层：只对列表页命中的父视频扩展一次，追加的相关文章
+        不参与再次扩展。扩展出的文章按标题或标签匹配主题词。
+
+        Args:
+            source: 当前数据源
+            fetcher: 已初始化的抓取器
+            new_articles: 通过去重 + 关键词过滤的列表页命中视频（父视频）
+            budget: 标签接口预算（与列表页共享，标题未命中时回退标签兜底）
+
+        Returns:
+            new_articles + 扩展命中视频（新增可能为 0）
+        """
+        params = source.api_params or {}
+        # 启用条件：API 源 + 配置了 related_api + 抓取器是 ApiFetcher
+        if source.type != SourceType.API or not params.get("related_api") \
+                or not isinstance(fetcher, ApiFetcher):
+            return new_articles
+
+        try:
+            related_max = int(params.get("related_max", 20))
+            parents_max = int(params.get("related_parents_max", 5))
+            articles_max = int(params.get("related_articles_max", 20))
+            delay = float(params.get("related_delay",
+                                     self.config.crawler.request_delay))
+        except (TypeError, ValueError):
+            logger.warning(f"{source.name}: related_* 配置值非法，跳过扩展")
+            return new_articles
+
+        # 快照：只对列表页命中视频扩展 → 天然 1 层，追加的不再递归
+        parents = list(new_articles[:parents_max])
+        if not parents:
+            return new_articles
+
+        added: list[Article] = []
+        seen_aids: set[str] = set()  # 单次运行内防多父视频重复推荐
+
+        for parent in parents:
+            aid = _extract_aid(parent.url)
+            if not aid:
+                # b23.tv 短链 / cheese 付费课程不含 av 数字，跳过该父视频
+                logger.debug(f"{source.name}: 父视频无 aid，跳过扩展: {parent.url}")
+                continue
+
+            time.sleep(delay)  # 限流：每次相关请求前等待
+
+            try:
+                related = fetcher.fetch_related(source, aid)
+            except Exception as e:
+                # 单个父视频失败不影响主流程
+                logger.warning(f"{source.name}: 相关推荐失败 aid={aid}: {e}")
+                continue
+
+            for r in related[:related_max]:
+                raid = _extract_aid(r.url)
+                if raid and raid in seen_aids:
+                    continue  # ① 已被其他父视频推荐过
+                if self.dedup.is_duplicate(r):
+                    continue  # ② 数据库/本运行已存在（URL 精确 + SimHash）
+                if not self._is_acceptable(source, fetcher, budget, r, title_only=True):
+                    continue  # ③ 标题未命中 → 回退标签兜底（共享预算）
+                self.dedup.mark_seen(r)  # ④ 标记，防止后续重复
+                if raid:
+                    seen_aids.add(raid)
+                added.append(r)
+                if len(added) >= articles_max:
+                    break
+            if len(added) >= articles_max:
+                break
+
+        if added:
+            logger.info(f"{source.name}: 相关推荐扩展新增 {len(added)} 篇")
+            return new_articles + added
+        return new_articles
+
+    def _make_tag_budget(self, source: CrawlSource) -> Optional[_TagBudget]:
+        """为 B站 API 源创建标签接口预算；非 B站源/未配置 tags_api 返回 None。
+
+        None 表示该源不启用标签兜底，走原过滤逻辑。
+        """
+        params = source.api_params or {}
+        if source.type != SourceType.API or not params.get("tags_api"):
+            return None
+        try:
+            limit = int(params.get("tags_max", 30))
+        except (TypeError, ValueError):
+            limit = 30
+        return _TagBudget(limit)
+
+    def _tags_delay(self, source: CrawlSource) -> float:
+        """标签接口调用间隔（限流），非法配置回退全局 request_delay。"""
+        params = source.api_params or {}
+        try:
+            return float(params.get("tags_delay", self.config.crawler.request_delay))
+        except (TypeError, ValueError):
+            return float(self.config.crawler.request_delay)
+
+    def _tags_pass(self, source: CrawlSource, fetcher, budget: _TagBudget,
+                   article: Article) -> bool:
+        """调标签接口判断视频是否命中（预算 + 限流 + aid 提取）。
+
+        - 视频无 aid（cheese 付费/b23 短链）→ 不耗预算直接 False
+        - 预算耗尽 → 直接 False（不 sleep 不调用）
+        - 标签接口异常/空 → False（预算已扣，按风控口径计次）
+        """
+        aid = _extract_aid(article.url)
+        if not aid:
+            return False
+        if not budget.acquire():
+            logger.info(f"{source.name}: 标签预算耗尽，剩余标题未命中视频直接抛弃")
+            return False
+        time.sleep(self._tags_delay(source))  # 限流：每次调用前等待
+        try:
+            tags = fetcher.fetch_tags(source, aid)
+        except Exception as e:
+            logger.warning(f"{source.name}: 标签请求异常 aid={aid}: {e}")
+            return False
+        if not tags:
+            return False
+        if self.keyword_filter.is_relevant_tags(tags):
+            logger.info(f"{source.name}: 标签命中 aid={aid} tags={tags}")
+            return True
+        return False
+
+    def _is_acceptable(self, source: CrawlSource, fetcher, budget,
+                       article: Article, title_only: bool = False) -> bool:
+        """统一的"标题或标签含主题词"判断。
+
+        - 快速通道（零预算）：列表页用 is_relevant（含搜索 API 自带 tag，
+          已在 content_text 里）；相关推荐用 is_relevant_title（仅标题）。
+          命中即通过，不消耗预算。
+        - 兜底通道（有预算 + 有限流）：调标签接口，标签命中同等通过。
+          非 B站源 / 未配置 tags_api → budget 为 None → 原逻辑（不兜底）。
+        """
+        if title_only:
+            fast = self.keyword_filter.is_relevant_title(article)
+        else:
+            fast = self.keyword_filter.is_relevant(article)
+        if fast:
+            return True
+        # 标题/content_text 未命中 → 回退完整标签
+        if budget is None or not isinstance(fetcher, ApiFetcher):
+            return False
+        return self._tags_pass(source, fetcher, budget, article)
 
     def run_all(self, source_list: Optional[list[CrawlSource]] = None) -> int:
         """执行所有启用的数据源。"""

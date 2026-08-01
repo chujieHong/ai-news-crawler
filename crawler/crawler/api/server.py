@@ -99,6 +99,7 @@ def list_articles(
     source: Optional[str] = None,
     category: Optional[str] = None,
     days: Optional[int] = None,
+    topic: Optional[str] = None,
     repo: ArticleRepository = Depends(get_repo),
 ):
     """获取文章列表，支持 SQL 层分页和过滤。"""
@@ -108,6 +109,7 @@ def list_articles(
         source=source or "",
         category=category or "",
         days=days or 0,
+        topic=topic or "",
     )
     return {
         "total": total,
@@ -115,15 +117,6 @@ def list_articles(
         "page_size": page_size,
         "items": [_article_to_dict(a) for a in articles],
     }
-
-
-@app.get("/api/v1/articles/{article_id}", dependencies=[Depends(verify_token)])
-def get_article(article_id: int, repo: ArticleRepository = Depends(get_repo)):
-    """获取单篇文章详情（O(1) 主键查找）。"""
-    article = repo.get_by_id(article_id)
-    if not article:
-        raise HTTPException(status_code=404, detail="文章不存在")
-    return _article_to_dict(article, full=True)
 
 
 @app.get("/api/v1/articles/search", dependencies=[Depends(verify_token)])
@@ -142,6 +135,89 @@ def search_articles(
         "page_size": page_size,
         "items": [_article_to_dict(a) for a in results],
     }
+
+
+@app.get("/api/v1/articles/topics", dependencies=[Depends(verify_token)])
+def list_article_topics(repo: ArticleRepository = Depends(get_repo)):
+    """按拼音首字母分组返回主题词及文章计数，供前端侧边栏使用。
+
+    Returns:
+        {"groups": [{"letter": "J", "topics": [{"topic": "绝区零", "count": 9}]}, ...]}
+    """
+    if not _scheduler:
+        raise HTTPException(status_code=503, detail="调度器未初始化")
+    from crawler.api.pinyin_utils import get_first_letter
+
+    topics = _scheduler.get_topics()
+    if not topics:
+        return {"groups": []}
+
+    counts = repo.get_topic_article_counts(topics)
+
+    # 按首字母分组
+    groups_dict: dict[str, list[dict]] = {}
+    for topic in topics:
+        letter = get_first_letter(topic)
+        groups_dict.setdefault(letter, []).append(
+            {"topic": topic, "count": counts.get(topic, 0)}
+        )
+
+    # 排序: A-Z → #
+    def _sort_key(item: tuple[str, list]) -> tuple:
+        letter = item[0]
+        if letter == "#":
+            return (1, "")
+        return (0, letter)
+
+    sorted_groups = sorted(groups_dict.items(), key=_sort_key)
+
+    return {
+        "groups": [
+            {"letter": letter, "topics": topics_list}
+            for letter, topics_list in sorted_groups
+        ]
+    }
+
+
+@app.get("/api/v1/articles/{article_id}", dependencies=[Depends(verify_token)])
+def get_article(article_id: int, repo: ArticleRepository = Depends(get_repo)):
+    """获取单篇文章详情（O(1) 主键查找）。"""
+    article = repo.get_by_id(article_id)
+    if not article:
+        raise HTTPException(status_code=404, detail="文章不存在")
+    return _article_to_dict(article, full=True)
+
+
+# ---- 文章删除端点 ----
+
+@app.delete("/api/v1/articles/{article_id}", dependencies=[Depends(verify_token)])
+def delete_article(article_id: int, repo: ArticleRepository = Depends(get_repo)):
+    """删除单篇文章。"""
+    ok = repo.delete_by_id(article_id)
+    if not ok:
+        raise HTTPException(status_code=404, detail="文章不存在")
+    return {"deleted": article_id, "message": f"文章 #{article_id} 已删除"}
+
+
+@app.post("/api/v1/articles/batch-delete", dependencies=[Depends(verify_token)])
+async def batch_delete_articles(request: Request, repo: ArticleRepository = Depends(get_repo)):
+    """批量删除文章。Body: {"ids": [1, 2, 3]}"""
+    try:
+        body = await request.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="请求体不是有效的 JSON")
+    ids = body.get("ids") if isinstance(body, dict) else None
+    if not isinstance(ids, list) or not ids:
+        raise HTTPException(status_code=400, detail="需要提供 ids 列表")
+    count = repo.delete_by_ids(ids)
+    return {"deleted": count, "message": f"已删除 {count} 篇文章"}
+
+
+@app.delete("/api/v1/articles/by-topic/{topic:path}", dependencies=[Depends(verify_token)])
+def delete_articles_by_topic(topic: str, repo: ArticleRepository = Depends(get_repo)):
+    """删除匹配某个主题词的全部文章。"""
+    count = repo.delete_by_topic(topic)
+    return {"deleted": count, "message": f"主题「{topic}」: 已删除 {count} 篇文章"}
 
 
 @app.get("/api/v1/sources", dependencies=[Depends(verify_token)])

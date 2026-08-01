@@ -34,6 +34,22 @@ export function searchArticles(q, params = {}) {
   return api.get('/articles/search', { params: { q, ...params } })
 }
 
+// === 文章主题分类 ===
+export function getArticleTopics() {
+  return api.get('/articles/topics')
+}
+
+// === 文章删除 ===
+export function deleteArticle(id) {
+  return api.delete(`/articles/${id}`)
+}
+export function batchDeleteArticles(ids) {
+  return api.post('/articles/batch-delete', { ids })
+}
+export function deleteArticlesByTopic(topic) {
+  return api.delete(`/articles/by-topic/${encodeURIComponent(topic)}`)
+}
+
 // === 数据源 ===
 export function getSources() {
   return api.get('/sources')

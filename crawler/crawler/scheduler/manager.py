@@ -40,7 +40,7 @@ class SchedulerManager:
         """完整替换主题词列表（持久化 + 运行时更新）。"""
         Config.save_topics(topics)
         self.config.interests.topics = topics
-        self.pipeline.llm_filter.update_interests(topics)
+        self.pipeline.update_interests(topics)
         logger.info(f"主题词已更新: {topics}")
 
     def add_topic(self, topic: str) -> list[str]:

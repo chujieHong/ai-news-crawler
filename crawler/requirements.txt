@@ -32,5 +32,8 @@ uvicorn>=0.30.0
 # === Notifications (optional, install only if needed) ===
 # python-telegram-bot>=21.0
 
+# === Chinese Pinyin (for first-letter index) ===
+pypinyin>=0.52.0
+
 # === Deduplication (optional) ===
 # datasketch>=1.6.0
