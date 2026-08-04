@@ -1,0 +1,20 @@
+# AI News 爬虫 — systemd 服务
+# 注意：必须单进程运行（不带 --workers）。
+# APScheduler 调度器在 uvicorn 进程内运行，多进程会导致定时抓取重复执行。
+[Unit]
+Description=AI News Crawler API
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/ainews/crawler
+EnvironmentFile=/opt/ainews/ainews.env
+# --no-proxy-headers：nginx 反代会带 X-Forwarded-For，若不加此参数，
+# uvicorn 会用真实公网 IP 覆盖客户端地址，导致 verify_token 的"仅允许
+# 本地访问"判断把合法请求当成外部访问（403）。
+ExecStart=/opt/ainews/venv/bin/uvicorn crawler.api.server:app --no-proxy-headers --host 127.0.0.1 --port 8001
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
