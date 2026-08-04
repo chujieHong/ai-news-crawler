@@ -8,6 +8,7 @@ const navItems = [
   { path: '/articles', name: '浏览' },
   { path: '/sources', name: '数据源' },
   { path: '/topics', name: '主题词' },
+  { path: '/settings', name: '设置' },
 ]
 </script>
 

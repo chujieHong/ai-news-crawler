@@ -14,3 +14,10 @@ __pycache__/
 # Images
 image.png
 data/
+
+# Logs
+*.log
+
+# IDE
+.vscode/
+frontend/.vscode/

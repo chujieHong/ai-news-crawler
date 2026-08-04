@@ -4,6 +4,7 @@ import ArticleList from '../views/ArticleList.vue'
 import ArticleDetail from '../views/ArticleDetail.vue'
 import Sources from '../views/Sources.vue'
 import Topics from '../views/Topics.vue'
+import Settings from '../views/Settings.vue'
 
 const routes = [
   { path: '/', name: 'dashboard', component: Dashboard, meta: { title: '仪表盘' } },
@@ -11,6 +12,7 @@ const routes = [
   { path: '/articles/:id', name: 'article-detail', component: ArticleDetail, meta: { title: '文章详情' } },
   { path: '/sources', name: 'sources', component: Sources, meta: { title: '数据源' } },
   { path: '/topics', name: 'topics', component: Topics, meta: { title: '主题词' } },
+  { path: '/settings', name: 'settings', component: Settings, meta: { title: '设置' } },
 ]
 
 const router = createRouter({

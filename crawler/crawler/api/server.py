@@ -87,7 +87,7 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_CORS_ORIGINS,
-    allow_methods=["GET", "POST", "DELETE"],
+    allow_methods=["GET", "POST", "DELETE", "PUT"],
     allow_headers=["Authorization", "Content-Type"],
 )
 
@@ -314,6 +314,30 @@ def toggle_scheduler():
     else:
         _scheduler.pause()
         return {"paused": True, "message": "自动抓取已暂停"}
+
+
+@app.get("/api/v1/settings/crawl-interval", dependencies=[Depends(verify_token)])
+def get_crawl_interval():
+    """获取全局爬取间隔（分钟）；未设置返回 null。"""
+    if not _scheduler:
+        raise HTTPException(status_code=503, detail="调度器未初始化")
+    return {"minutes": _scheduler.get_crawl_interval()}
+
+
+@app.put("/api/v1/settings/crawl-interval", dependencies=[Depends(verify_token)])
+async def set_crawl_interval(request: Request):
+    """设置全局爬取间隔（分钟），对所有启用源立即生效。"""
+    if not _scheduler:
+        raise HTTPException(status_code=503, detail="调度器未初始化")
+    try:
+        body = await request.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="请求体不是有效的 JSON")
+    minutes = body.get("minutes") if isinstance(body, dict) else None
+    if not isinstance(minutes, int) or isinstance(minutes, bool) or minutes < 1:
+        raise HTTPException(status_code=400, detail="minutes 必须是 ≥1 的整数（分钟）")
+    minutes = _scheduler.set_crawl_interval(minutes)
+    return {"minutes": minutes, "message": f"爬取间隔已设为 {minutes} 分钟"}
 
 
 @app.get("/api/v1/topics", dependencies=[Depends(verify_token)])

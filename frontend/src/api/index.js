@@ -82,6 +82,15 @@ export function toggleScheduler() {
   return api.post('/scheduler/toggle')
 }
 
+// === 设置 ===
+export function getCrawlInterval() {
+  return api.get('/settings/crawl-interval')
+}
+
+export function setCrawlInterval(minutes) {
+  return api.put('/settings/crawl-interval', { minutes })
+}
+
 // === 主题词管理 ===
 export function getTopics() {
   return api.get('/topics')

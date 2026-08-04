@@ -6,6 +6,7 @@ from typing import Optional
 
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
+from apscheduler.triggers.interval import IntervalTrigger
 
 from crawler.config import Config, load_sources, save_sources
 from crawler.scheduler.pipeline import CrawlPipeline
@@ -105,6 +106,46 @@ class SchedulerManager:
         logger.info(f"数据源已移除: {name}")
         return filtered
 
+    # ---- 爬取间隔设置 ----
+
+    def get_crawl_interval(self) -> Optional[int]:
+        """获取全局爬取间隔（分钟）；未设置返回 None。"""
+        return self._get_crawl_interval()
+
+    def set_crawl_interval(self, minutes: int) -> int:
+        """设置全局爬取间隔（分钟），保存并重新调度所有启用的源。
+
+        设置间隔后，所有源的定时任务统一改为「每 N 分钟」触发一次；
+        未设置则沿用各源自身的 cron schedule。
+        """
+        minutes = max(int(minutes), 1)
+        Config.save_settings({"crawl_interval_minutes": minutes})
+        # 重新调度所有启用的源
+        for s in load_sources():
+            if s.get("enabled", True):
+                self._reschedule_source(s)
+        logger.info(f"全局爬取间隔已更新: {minutes} 分钟")
+        return minutes
+
+    def _get_crawl_interval(self) -> Optional[int]:
+        """读取已保存的全局爬取间隔；未设置返回 None。"""
+        settings = Config.load_settings()
+        minutes = settings.get("crawl_interval_minutes")
+        if isinstance(minutes, (int, float)) and minutes >= 1:
+            return int(minutes)
+        return None
+
+    def _get_trigger(self, source: CrawlSource):
+        """根据全局间隔设置决定数据源调度触发器。
+
+        设置了全局爬取间隔时所有源统一用 IntervalTrigger；
+        否则回退到源自身的 cron schedule。
+        """
+        minutes = self._get_crawl_interval()
+        if minutes:
+            return IntervalTrigger(minutes=minutes)
+        return CronTrigger.from_crontab(source.schedule)
+
     def _reschedule_source(self, source_data: dict) -> None:
         """为单个数据源添加或更新调度任务。"""
         if not source_data.get("enabled", True):
@@ -117,7 +158,7 @@ class SchedulerManager:
         # 添加新任务
         self.scheduler.add_job(
             func=self._crawl_source,
-            trigger=CronTrigger.from_crontab(source.schedule),
+            trigger=self._get_trigger(source),
             args=[source],
             id=job_id,
             name=f"抓取: {source.name}",
@@ -135,7 +176,7 @@ class SchedulerManager:
             source = CrawlSource(**s)
             self.scheduler.add_job(
                 func=self._crawl_source,
-                trigger=CronTrigger.from_crontab(source.schedule),
+                trigger=self._get_trigger(source),
                 args=[source],
                 id=f"crawl_{source.name}",
                 name=f"抓取: {source.name}",

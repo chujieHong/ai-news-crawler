@@ -19,6 +19,7 @@ from crawler.constants import (
     SOURCES_FILE,
     SOURCES_RUNTIME_FILE,
     TOPICS_FILE,
+    SETTINGS_FILE,
 )
 
 
@@ -225,6 +226,26 @@ class Config(BaseModel):
         DATA_DIR.mkdir(parents=True, exist_ok=True)
         with open(TOPICS_FILE, "w", encoding="utf-8", newline="\n") as f:
             json.dump({"topics": topics}, f, ensure_ascii=False, indent=2)
+
+    @staticmethod
+    def load_settings() -> dict:
+        """从 data/settings.json 加载运行时设置，文件不存在/异常时返回空字典。"""
+        if SETTINGS_FILE.exists():
+            try:
+                with open(SETTINGS_FILE, encoding="utf-8") as f:
+                    data = json.load(f)
+                return data if isinstance(data, dict) else {}
+            except Exception:
+                logger = logging.getLogger(__name__)
+                logger.warning("读取 settings.json 失败，使用空设置")
+        return {}
+
+    @staticmethod
+    def save_settings(settings: dict) -> None:
+        """将运行时设置持久化到 data/settings.json，不修改 config.yaml。"""
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        with open(SETTINGS_FILE, "w", encoding="utf-8", newline="\n") as f:
+            json.dump(settings, f, ensure_ascii=False, indent=2)
 
     @staticmethod
     def _load_runtime_topics() -> Optional[list[str]]:
