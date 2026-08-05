@@ -259,6 +259,45 @@ def remove_source(name: str):
         raise HTTPException(status_code=404, detail=str(e))
 
 
+@app.put("/api/v1/sources/{name}/filter", dependencies=[Depends(verify_token)])
+async def update_source_filter(name: str, request: Request):
+    """保存数据源的播放量/点赞/投币/收藏筛选区间（抓取时按区间过滤）。"""
+    if not _scheduler:
+        raise HTTPException(status_code=503, detail="调度器未初始化")
+    try:
+        body = await request.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="请求体不是有效的 JSON")
+    flt = body.get("filter") if isinstance(body, dict) else None
+    if not isinstance(flt, dict):
+        raise HTTPException(status_code=400,
+                            detail="请求体格式错误，需要 {\"filter\": {...}}")
+    # 校验结构：键限四个指标，值为 {"min": int|None, "max": int|None}
+    allowed = {"play", "like", "coin", "favorite"}
+    cleaned = {}
+    for key, bounds in flt.items():
+        if key not in allowed:
+            raise HTTPException(status_code=400, detail=f"不支持的指标: {key}")
+        if not isinstance(bounds, dict):
+            raise HTTPException(status_code=400, detail=f"指标「{key}」需为对象")
+        entry = {}
+        for f in ("min", "max"):
+            v = bounds.get(f)
+            if v is None:
+                entry[f] = None
+            elif isinstance(v, int) and not isinstance(v, bool) and v >= 0:
+                entry[f] = v
+            else:
+                raise HTTPException(status_code=400,
+                                    detail=f"「{key}.{f}」需为非负整数或 null")
+        cleaned[key] = entry
+    try:
+        sources = _scheduler.update_source_filter(name, cleaned)
+        return {"sources": sources, "message": f"数据源「{name}」筛选已保存"}
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+
+
 @app.get("/api/v1/stats", dependencies=[Depends(verify_token)])
 def get_stats(repo: ArticleRepository = Depends(get_repo)):
     """获取统计信息。"""

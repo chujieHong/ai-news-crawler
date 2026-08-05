@@ -63,6 +63,10 @@ export function removeSource(name) {
   return api.delete(`/sources/${encodeURIComponent(name)}`)
 }
 
+export function updateSourceFilter(name, filter) {
+  return api.put(`/sources/${encodeURIComponent(name)}/filter`, { filter })
+}
+
 // === 统计 ===
 export function getStats() {
   return api.get('/stats')

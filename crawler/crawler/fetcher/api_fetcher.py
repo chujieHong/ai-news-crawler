@@ -235,6 +235,40 @@ class ApiFetcher(BaseFetcher):
             return text
         return _HTML_TAG_RE.sub("", text)
 
+    @staticmethod
+    def _extract_stats(item: dict) -> dict:
+        """提取 B 站视频热度指标，兼容两种接口结构。
+
+        - 搜索接口：扁平字段 play / like / favorites（无 coin）
+        - 相关推荐：嵌套 stat 对象 view / like / coin / favorite
+        返回仅含存在项的 {"play": int, "like": int, "coin": int, "favorite": int}。
+        """
+        stat = item.get("stat") or {}
+        out = {}
+
+        def pick(*keys):
+            for k in keys:
+                v = item.get(k)
+                if v is None:
+                    v = stat.get(k)
+                if isinstance(v, (int, float)):
+                    return int(v)
+            return None
+
+        play = pick("play", "view", "vv")
+        if play is not None:
+            out["play"] = play
+        like = pick("like")
+        if like is not None:
+            out["like"] = like
+        coin = pick("coin")
+        if coin is not None:
+            out["coin"] = coin
+        favorite = pick("favorite", "favorites", "fav")
+        if favorite is not None:
+            out["favorite"] = favorite
+        return out
+
     def _parse_item(self, item: dict, source: CrawlSource,
                     prefer_bvid: bool = False) -> Article | None:
         """将 API 返回的 JSON 对象转换为 Article。
@@ -315,4 +349,5 @@ class ApiFetcher(BaseFetcher):
             published=published,
             content_text=content,
             category=source.category,
+            stats=self._extract_stats(item) or None,
         )

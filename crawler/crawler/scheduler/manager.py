@@ -106,6 +106,29 @@ class SchedulerManager:
         logger.info(f"数据源已移除: {name}")
         return filtered
 
+    def update_source_filter(self, name: str, filter_config: dict) -> list[dict]:
+        """更新指定数据源的 api_params.filter（B 站热度区间筛选）。
+
+        filter_config 为空 dict 时移除已有的 filter 配置。只改配置，
+        不涉及调度任务，下次抓取自动生效。返回更新后的完整列表。
+        """
+        current = self.get_sources()
+        found = None
+        for s in current:
+            if s.get("name") == name:
+                found = s
+                break
+        if not found:
+            raise ValueError(f"数据源「{name}」不存在")
+        api_params = found.setdefault("api_params", {})
+        if filter_config:
+            api_params["filter"] = filter_config
+        else:
+            api_params.pop("filter", None)
+        save_sources(current)
+        logger.info(f"数据源筛选已更新: {name}")
+        return current
+
     # ---- 爬取间隔设置 ----
 
     def get_crawl_interval(self) -> Optional[int]:

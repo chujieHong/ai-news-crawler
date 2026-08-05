@@ -54,6 +54,7 @@ class Article(BaseModel):
     status: ArticleStatus = ArticleStatus.NEW
     fingerprint: str = ""             # 内容指纹（SimHash），用于近似去重
     language: str = "zh"
+    stats: Optional[dict] = None      # B 站视频热度指标 {"play","like","coin","favorite"}（不入库，仅过滤用）
 
 
 class Digest(BaseModel):

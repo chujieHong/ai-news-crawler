@@ -260,6 +260,8 @@ class CrawlPipeline:
                 continue
             if not self._is_acceptable(source, fetcher, tag_budget, article):
                 continue
+            if not self._filter_by_stats(source, article):
+                continue  # 热度指标不在配置区间 → 不收录
             self.dedup.mark_seen(article)  # 只有最终通过才标记
             new_articles.append(article)
 
@@ -380,6 +382,8 @@ class CrawlPipeline:
                     continue  # ② 数据库/本运行已存在（URL 精确 + SimHash）
                 if not self._is_acceptable(source, fetcher, budget, r, title_only=True):
                     continue  # ③ 标题未命中 → 回退标签兜底（共享预算）
+                if not self._filter_by_stats(source, r):
+                    continue  # ③.5 热度指标不在配置区间 → 不收录
                 self.dedup.mark_seen(r)  # ④ 标记，防止后续重复
                 if raid:
                     seen_aids.add(raid)
@@ -442,6 +446,35 @@ class CrawlPipeline:
             logger.info(f"{source.name}: 标签命中 aid={aid} tags={tags}")
             return True
         return False
+
+    def _filter_by_stats(self, source: CrawlSource, article: Article) -> bool:
+        """按数据源 api_params.filter 区间过滤 B 站热度指标。
+
+        - 未配置 filter → 全部放行（零影响）
+        - 某指标无数据（如搜索接口无 coin）→ 该指标放行，不误杀
+        - 某指标超出区间 → False（区间外的不收录）
+        """
+        flt = (source.api_params or {}).get("filter") or {}
+        if not flt:
+            return True
+        stats = article.stats or {}
+        for key, bounds in flt.items():
+            if key not in ("play", "like", "coin", "favorite") \
+                    or not isinstance(bounds, dict):
+                continue
+            val = stats.get(key)
+            if val is None:
+                continue  # 无该指标数据 → 不误杀，放行
+            try:
+                mn = bounds.get("min")
+                mx = bounds.get("max")
+                if mn is not None and val < int(mn):
+                    return False
+                if mx is not None and val > int(mx):
+                    return False
+            except (TypeError, ValueError):
+                continue
+        return True
 
     def _is_acceptable(self, source: CrawlSource, fetcher, budget,
                        article: Article, title_only: bool = False) -> bool:

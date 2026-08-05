@@ -1,7 +1,9 @@
 <script setup>
 import { ref, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
 import { getSources, addSource, removeSource } from '../api/index.js'
 
+const router = useRouter()
 const sources = ref([])
 const loading = ref(true)
 const submitting = ref(false)
@@ -67,6 +69,15 @@ async function handleRemove(name) {
   } catch (e) {
     error.value = '移除失败: ' + (e.response?.data?.detail || e.message)
   }
+}
+
+function openSettings(name) {
+  router.push(`/sources/${encodeURIComponent(name)}/settings`)
+}
+
+// 仅 B 站 API 源显示「设置」按钮（只有它们有播放量/点赞等热度数据可筛选）
+function isBiliSource(s) {
+  return s.type === 'api' && /bilibili/i.test(s.url || '')
 }
 
 function typeIcon(type) {
@@ -162,6 +173,9 @@ function toggleForm() {
           <span class="status-badge" :class="s.enabled !== false ? 'on' : 'off'">
             {{ s.enabled !== false ? '启用' : '禁用' }}
           </span>
+          <button v-if="isBiliSource(s)" class="settings-btn" @click="openSettings(s.name)" title="筛选设置">
+            设置
+          </button>
           <button class="remove-btn" @click="handleRemove(s.name)" title="移除数据源">
             <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M5 5l10 10M15 5l-10 10"/>
@@ -273,6 +287,14 @@ function toggleForm() {
   transition: all .15s; flex-shrink: 0;
 }
 .remove-btn:hover { background: #fee2e2; color: #dc2626; }
+
+.settings-btn {
+  padding: 4px 12px; border: none; border-radius: 6px;
+  background: var(--primary, #2563eb); color: white;
+  font-size: .78rem; font-weight: 500; cursor: pointer;
+  transition: opacity .15s; flex-shrink: 0;
+}
+.settings-btn:hover { opacity: .85; }
 
 .card-body { padding: 14px 16px; }
 .info-row { display: flex; gap: 8px; font-size: .85rem; margin-bottom: 6px; }
