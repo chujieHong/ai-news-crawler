@@ -262,6 +262,9 @@ sudo bash deploy.sh                   # 装依赖 + 配 nginx + 注册开机自�
 **Q：爬虫抓不到 B 站内容 / 日志出现 -412？**
 A：`-412` 是 B 站风控。适当调大 `request_delay`、`tags_delay`、`related_delay`（单位秒），或减少源的数量。
 
+**Q：DeepSeek API Key 填在哪里？**
+A：复制 `crawler/.env.example` 为 `crawler/.env`，在 `DEEPSEEK_API_KEY=` 后填入你的 key 并保存。`.env` 已被 `.gitignore` 排除，**不会提交到仓库**，密钥安全；填好后重启后端生效。
+
 **Q：需要配置 LLM 吗？**
 A：不需要。未配置 API Key 时自动跳过 LLM 过滤，仅用关键词预筛，抓取功能完全正常。
 
