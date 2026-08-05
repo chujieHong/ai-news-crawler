@@ -5,11 +5,13 @@ Function Calling 演示 —— 和 MCP 的对比
 
 import math
 import json
+import os
 from openai import OpenAI
 
 # DeepSeek API（和你的 Claude Code 用同一个供应商）
+# 从环境变量读取，运行前先设置 DEEPSEEK_API_KEY（不要在代码里硬编码密钥）
 client = OpenAI(
-    api_key="sk-403880595ac24fb6b1cf0d2c921f18a5",
+    api_key=os.environ.get("DEEPSEEK_API_KEY", ""),
     base_url="https://api.deepseek.com",
 )
 

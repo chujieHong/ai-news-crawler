@@ -8,10 +8,10 @@ import sys
 import os
 from openai import OpenAI
 
-# DeepSeek API 配置
+# DeepSeek API 配置（从环境变量读取，不要在代码里硬编码密钥）
 DEEPSEEK_API_KEY = os.environ.get(
     "ANTHROPIC_AUTH_TOKEN",
-    "sk-403880595ac24fb6b1cf0d2c921f18a5"
+    ""
 )
 DEEPSEEK_BASE_URL = "https://api.deepseek.com"
 
