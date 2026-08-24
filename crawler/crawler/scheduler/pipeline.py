@@ -513,8 +513,19 @@ class CrawlPipeline:
         return total
 
     def build_and_send_digest(self, hours: int = 24):
-        """构建日报并发送到所有启用的通知器。"""
-        articles = self.article_repo.get_recent(hours=hours)
+        """构建日报并发送到所有启用的通知器。
+
+        增量窗口：从上次日报创建时刻（UTC）起选取新文章，避免 9:00/18:00
+        两次日报重复展示同一批内容；从未发过日报时回退到最近 hours 小时。
+        """
+        last_sent = self.digest_repo.get_last_created_at()
+        if last_sent:
+            articles = self.article_repo.get_articles_since(since=last_sent)
+            logger.info(f"日报增量窗口: 上次 {last_sent} 起，命中 {len(articles)} 篇")
+        else:
+            articles = self.article_repo.get_recent(hours=hours)
+            logger.info(f"日报首次: 回退最近 {hours}h，命中 {len(articles)} 篇")
+
         if not articles:
             logger.info("无文章，跳过日报")
             return

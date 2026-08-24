@@ -19,7 +19,7 @@ channels:
     chat_id: "${TELEGRAM_CHAT_ID}"
 
   - name: "wecom"
-    enabled: false
+    enabled: false                  # 推荐渠道。启用：改为 true + 在 .env 填 WECOM_WEBHOOK_URL（群机器人 Webhook）
     type: "wechat_work"
     webhook_url: "${WECOM_WEBHOOK_URL}"
 

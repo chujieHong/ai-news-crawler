@@ -5,6 +5,16 @@ from pathlib import Path
 # 项目根目录 (假设是 crawler/ 的父目录)
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
+# 加载 .env（python-dotenv）。不覆盖已存在的系统环境变量（优先级：系统 > .env）。
+# 此前 .env 从未被读取，导致 DEEPSEEK_API_KEY / WECOM_WEBHOOK_URL 等全部失效。
+from dotenv import load_dotenv
+
+_DOTENV_PATHS = [PROJECT_ROOT / ".env", Path.cwd() / ".env"]
+for _p in _DOTENV_PATHS:
+    if _p.is_file():
+        load_dotenv(_p, override=False)
+        break
+
 # 配置目录
 CONFIG_DIR = PROJECT_ROOT / "config"
 

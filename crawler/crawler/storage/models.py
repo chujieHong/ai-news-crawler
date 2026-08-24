@@ -57,6 +57,12 @@ class Article(BaseModel):
     stats: Optional[dict] = None      # B 站视频热度指标 {"play","like","coin","favorite"}（不入库，仅过滤用）
 
 
+class DigestSection(BaseModel):
+    """日报分组（按主题词划分）— 仅用于渲染，不入库。"""
+    title: str                       # 分组标题（主题词，未命中组为「其他」）
+    articles: list[Article] = Field(default_factory=list)
+
+
 class Digest(BaseModel):
     """资讯日报/汇总。"""
     id: Optional[int] = None
@@ -67,6 +73,7 @@ class Digest(BaseModel):
     articles: list[Article] = Field(default_factory=list)
     summary: Optional[str] = None     # LLM 生成的日报综述
     sent: bool = False
+    sections: list[DigestSection] = Field(default_factory=list)  # 按主题分组（渲染用，不入库）
 
 
 class ApiKey(BaseModel):

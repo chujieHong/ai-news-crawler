@@ -7,9 +7,13 @@ from typing import Optional
 import httpx
 
 from crawler.notifier.base import BaseNotifier
+from crawler.notifier.digest_format import group_emoji, truncate_bytes
 from crawler.storage.models import Article, Digest
 
 logger = logging.getLogger(__name__)
+
+# 企业微信 markdown 消息体硬限制 4096 字节，留安全余量
+_WECOM_MARKDOWN_LIMIT = 3800
 
 
 class WeComNotifier(BaseNotifier):
@@ -36,6 +40,43 @@ class WeComNotifier(BaseNotifier):
         )
 
     def _format_digest(self, digest: Digest) -> str:
+        """渲染日报：综述 + 按主题分组速览（每组带摘要 + 相关性评分）。
+
+        企业微信 markdown 消息体硬限制 4096 字节，此处整体截断到 3800，
+        截断顺序：先丢尾段组、再丢组内靠后的摘要行，保证不触发接口报错。
+        """
+        if not digest.sections:
+            return self._format_digest_legacy(digest)
+
+        # 1. 组装分组速览正文
+        body_lines: list[str] = []
+        total_shown = 0
+        for s in digest.sections:
+            if not s.articles:
+                continue
+            emoji = group_emoji(s.title)
+            body_lines.append(f"### {emoji} {s.title}（{len(s.articles)}篇）")
+            for i, a in enumerate(s.articles, 1):
+                score = f" [{a.relevance_score:.2f}]" if a.relevance_score else ""
+                body_lines.append(f"{i}. [{a.title}]({a.url}){score}")
+                if a.summary:
+                    body_lines.append(f"> {a.summary[:60]}")
+                total_shown += 1
+            body_lines.append("")
+
+        # 2. 组装头部（标题 + 综述）与尾部计数
+        head = [f"## 📰 {digest.title}"]
+        if digest.summary:
+            head.append(f"> {digest.summary}")
+        footer_text = (
+            f"--- {total_shown} 篇已收录 · {digest.period_end.strftime('%m/%d %H:%M')} 自动推送"
+        )
+
+        full = "\n".join(head + [""] + body_lines + [footer_text])
+        return truncate_bytes(full, _WECOM_MARKDOWN_LIMIT)
+
+    def _format_digest_legacy(self, digest: Digest) -> str:
+        """旧版渲染（无 sections 时兜底）：综述 + 前 10 条链接。"""
         lines = [f"## {digest.title}"]
         if digest.summary:
             lines.append(f"> {digest.summary}")

@@ -188,6 +188,21 @@ class ArticleRepository:
         ).fetchall()
         return [self._row_to_article(r) for r in rows]
 
+    def get_articles_since(self, since: str, limit: int = 200) -> list[Article]:
+        """获取 fetched_at >= since（UTC 字符串）的文章，用于日报增量窗口。
+
+        与 digests.created_at 同格式（SQLite CURRENT_TIMESTAMP），
+        保证"上次日报之后新增"的文章被选入，避免两份日报重复。
+        """
+        rows = self.conn.execute(
+            """SELECT * FROM articles
+               WHERE fetched_at >= ?
+               ORDER BY published DESC NULLS LAST, fetched_at DESC
+               LIMIT ?""",
+            (since, limit),
+        ).fetchall()
+        return [self._row_to_article(r) for r in rows]
+
     @staticmethod
     def _build_where_clause(conditions: list[str], params: list) -> str:
         """安全地构建 WHERE 子句。
@@ -381,6 +396,16 @@ class DigestRepository:
             )
         self.conn.commit()
         return digest_id
+
+    def get_last_created_at(self) -> Optional[str]:
+        """最近一次日报的创建时刻（UTC 字符串）；从未发过返回 None。
+
+        用于日报增量窗口：取上次发送之后新增的文章，避免两份日报重复。
+        """
+        row = self.conn.execute(
+            "SELECT created_at FROM digests ORDER BY created_at DESC LIMIT 1"
+        ).fetchone()
+        return row["created_at"] if row else None
 
 
 class SourceStateRepository:

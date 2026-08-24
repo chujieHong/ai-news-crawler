@@ -11,6 +11,7 @@ from typing import Optional
 import httpx
 
 from crawler.notifier.base import BaseNotifier
+from crawler.notifier.digest_format import group_emoji
 from crawler.storage.models import Article, Digest
 
 logger = logging.getLogger(__name__)
@@ -43,6 +44,27 @@ class DingTalkNotifier(BaseNotifier):
         )
 
     def _format_digest(self, digest: Digest) -> str:
+        # 优先渲染分组速览，无分组回退旧的全量列表
+        if getattr(digest, "sections", None):
+            lines = [f"# {digest.title}"]
+            if digest.summary:
+                lines.append(f"> {digest.summary}")
+            lines.append("---")
+            total = 0
+            for s in digest.sections:
+                if not s.articles:
+                    continue
+                lines.append(f"### {group_emoji(s.title)} {s.title}（{len(s.articles)}篇）")
+                for i, a in enumerate(s.articles, 1):
+                    score = f" [{a.relevance_score:.2f}]" if a.relevance_score else ""
+                    lines.append(f"{i}. [{a.title}]({a.url}){score}")
+                    if a.summary:
+                        lines.append(f"> {a.summary[:60]}")
+                    total += 1
+            lines.append("---")
+            lines.append(f"— 共 {total} 篇 —")
+            return "\n".join(lines)
+
         lines = [f"# {digest.title}"]
         if digest.summary:
             lines.append(f"> {digest.summary}")
