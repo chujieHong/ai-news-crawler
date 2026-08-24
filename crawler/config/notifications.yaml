@@ -24,7 +24,7 @@ channels:
     webhook_url: "${WECOM_WEBHOOK_URL}"
 
   - name: "serverchan"
-    enabled: false
+    enabled: true                 # 推荐渠道（推个人微信）。启用：改为 true + 在 .env 填 SERVERCHAN_KEY（Server酱 SendKey）
     type: "serverchan"
     send_key: "${SERVERCHAN_KEY}"
 

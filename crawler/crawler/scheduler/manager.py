@@ -265,3 +265,8 @@ class SchedulerManager:
         if self.scheduler.running:
             self.scheduler.shutdown(wait=False)
             logger.info("调度器已停止")
+        # 释放 fetcher HTTP 连接池与数据库连接，避免 uvicorn 重启时泄漏
+        try:
+            self.pipeline.close()
+        except Exception:
+            pass

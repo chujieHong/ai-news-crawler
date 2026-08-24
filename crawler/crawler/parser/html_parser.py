@@ -33,6 +33,7 @@ class HtmlParser(BaseParser):
         date_str = self._extract_meta(soup, self.selectors.get("date", ""))
 
         return Article(
+            source="",  # pipeline 会填充 source.name
             url=source_url,
             title=title,
             author=author or None,

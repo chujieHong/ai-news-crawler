@@ -34,9 +34,11 @@ _BVID_URL_TEMPLATE = "https://www.bilibili.com/video/{bvid}"
 class ApiFetcher(BaseFetcher):
     """通用 JSON API 轮询器，适用于 HackerNews、B站、Dev.to 等 API。"""
 
-    def __init__(self, timeout: int = 30, proxy_manager: Optional[ProxyManager] = None):
+    def __init__(self, timeout: int = 30, proxy_manager: Optional[ProxyManager] = None,
+                 user_agent: str = DEFAULT_USER_AGENT):
         self.timeout = timeout
         self.proxy_manager = proxy_manager
+        self.user_agent = user_agent
         self._shared_client: Optional[httpx.Client] = None
 
     def _get_client(self) -> httpx.Client:
@@ -60,7 +62,7 @@ class ApiFetcher(BaseFetcher):
         warmup_url = params.get("warmup_url", "")
         if warmup_url:
             try:
-                headers = {"User-Agent": DEFAULT_USER_AGENT}
+                headers = {"User-Agent": self.user_agent}
                 custom_headers = params.get("headers", {})
                 if isinstance(custom_headers, dict):
                     headers.update(custom_headers)
@@ -204,7 +206,7 @@ class ApiFetcher(BaseFetcher):
     def _call_api(self, url: str, params: dict) -> dict | list:
         """调用 API 并解析 JSON 响应。"""
         headers = {
-            "User-Agent": DEFAULT_USER_AGENT,
+            "User-Agent": self.user_agent,
         }
         # 允许 api_params.headers 覆盖/追加自定义请求头（如 Referer）
         custom_headers = params.get("headers", {})
@@ -311,6 +313,12 @@ class ApiFetcher(BaseFetcher):
                 from urllib.parse import urlparse
                 base = urlparse(source.url)
                 url = f"{base.scheme}://{base.netloc}{url}"
+
+        # 无 URL 的条目会共享空串 → 去重视为同一篇、save 的 ON CONFLICT(url)
+        # 把新数据覆盖进同一行（静默丢数据）。无法去重就无法安全收录，直接跳过。
+        if not url:
+            logger.warning(f"{source.name}: API 条目缺少 URL，跳过: {title[:40]}")
+            return None
 
         content = (item.get("text") or item.get("body") or item.get("description")
                    or item.get("desc") or item.get("content") or "")

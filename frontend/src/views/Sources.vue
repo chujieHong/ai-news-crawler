@@ -62,6 +62,7 @@ async function handleAdd() {
 }
 
 async function handleRemove(name) {
+  if (!confirm(`确定要删除数据源「${name}」吗？此操作不可恢复。`)) return
   error.value = ''
   try {
     const res = await removeSource(name)

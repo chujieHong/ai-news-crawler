@@ -5,7 +5,7 @@ import sqlite3
 from datetime import datetime
 from typing import Optional
 
-from crawler.storage.database import get_connection
+from crawler.storage.database import close_connection, get_connection
 from crawler.storage.models import Article, ArticleStatus, Digest
 
 
@@ -17,18 +17,20 @@ class ArticleRepository:
 
     @property
     def conn(self) -> sqlite3.Connection:
-        if self._conn is None:
-            self._conn = get_connection()
-        return self._conn
+        if self._conn is not None:
+            return self._conn
+        return get_connection()
 
     def close(self):
-        """显式关闭数据库连接。"""
+        """释放数据库连接；线程本地连接由 close_connection 统一关闭。"""
         if self._conn is not None:
             try:
                 self._conn.close()
             except Exception:
                 pass
             self._conn = None
+            return
+        close_connection()
 
     def save(self, article: Article) -> int:
         """保存文章，重复 URL 则更新。"""
@@ -119,6 +121,8 @@ class ArticleRepository:
         return cursor.rowcount
 
     # ---- 搜索 ----
+
+    def search(self, query: str, limit: int = 20) -> list[Article]:
         """全文搜索 — FTS5 优先，失败或零结果时回退 LIKE。
 
         对用户输入做安全转义，防止 FTS5 特殊字符（如 \", *, AND, OR）
@@ -349,6 +353,7 @@ class ArticleRepository:
             title=row["title"],
             author=row["author"],
             published=row["published"],
+            fetched_at=row["fetched_at"],
             content_text=row["content_text"],
             content_html=row["content_html"],
             summary=row["summary"],
@@ -369,18 +374,20 @@ class DigestRepository:
 
     @property
     def conn(self) -> sqlite3.Connection:
-        if self._conn is None:
-            self._conn = get_connection()
-        return self._conn
+        if self._conn is not None:
+            return self._conn
+        return get_connection()
 
     def close(self):
-        """显式关闭数据库连接。"""
+        """释放数据库连接；线程本地连接由 close_connection 统一关闭。"""
         if self._conn is not None:
             try:
                 self._conn.close()
             except Exception:
                 pass
             self._conn = None
+            return
+        close_connection()
 
     def save(self, digest: Digest, article_ids: list[int]) -> int:
         cursor = self.conn.execute(
@@ -416,18 +423,20 @@ class SourceStateRepository:
 
     @property
     def conn(self) -> sqlite3.Connection:
-        if self._conn is None:
-            self._conn = get_connection()
-        return self._conn
+        if self._conn is not None:
+            return self._conn
+        return get_connection()
 
     def close(self):
-        """显式关闭数据库连接。"""
+        """释放数据库连接；线程本地连接由 close_connection 统一关闭。"""
         if self._conn is not None:
             try:
                 self._conn.close()
             except Exception:
                 pass
             self._conn = None
+            return
+        close_connection()
 
     def get_cursor(self, source_name: str) -> Optional[str]:
         row = self.conn.execute(

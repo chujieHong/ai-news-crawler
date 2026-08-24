@@ -11,7 +11,7 @@ from typing import Optional
 import httpx
 
 from crawler.notifier.base import BaseNotifier
-from crawler.notifier.digest_format import group_emoji
+from crawler.notifier.digest_format import group_emoji, is_summary_useful
 from crawler.storage.models import Article, Digest
 
 logger = logging.getLogger(__name__)
@@ -58,7 +58,7 @@ class DingTalkNotifier(BaseNotifier):
                 for i, a in enumerate(s.articles, 1):
                     score = f" [{a.relevance_score:.2f}]" if a.relevance_score else ""
                     lines.append(f"{i}. [{a.title}]({a.url}){score}")
-                    if a.summary:
+                    if is_summary_useful(a.summary):
                         lines.append(f"> {a.summary[:60]}")
                     total += 1
             lines.append("---")

@@ -19,14 +19,18 @@ class Summarizer:
 
     def summarize(self, article: Article, max_length: int = 200) -> str:
         """生成文章摘要。"""
+        content = (article.content_text or "").strip()
+        # 内容为空/过短时跳过 LLM，避免返回「抱歉，无法总结」之类的拒绝语
+        if len(content) < 30:
+            return ""
         prompt = SUMMARY_PROMPT.format(
             title=article.title or "",
-            content=article.content_text[:3000],
+            content=content[:3000],
         )
         try:
             return self.llm.chat(
                 messages=[
-                    {"role": "system", "content": "你是一个专业的 AI 科技新闻分析师。"},
+                    {"role": "system", "content": "你是一个专业的内容摘要助手。"},
                     {"role": "user", "content": prompt},
                 ],
                 max_tokens=512,
@@ -48,7 +52,7 @@ class Summarizer:
         try:
             text = self.llm.chat(
                 messages=[
-                    {"role": "system", "content": "你是一个专业的 AI 科技新闻分析师。"},
+                    {"role": "system", "content": "你是一个专业的内容摘要助手。"},
                     {"role": "user", "content": prompt},
                 ],
                 max_tokens=512,

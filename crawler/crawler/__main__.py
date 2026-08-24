@@ -20,19 +20,19 @@ def main():
         # 无参数时显示概览状态
         from crawler.config import Config
         config = Config.load()
-        from crawler.storage.database import get_connection
+        from crawler.storage.database import close_connection, get_connection
         conn = get_connection()
         total = conn.execute("SELECT COUNT(*) FROM articles").fetchone()[0]
         today = conn.execute(
-            "SELECT COUNT(*) FROM articles WHERE date(fetched_at) = date('now')"
+            "SELECT COUNT(*) FROM articles WHERE date(fetched_at, 'localtime') = date('now', 'localtime')"
         ).fetchone()[0]
-        conn.close()
+        close_connection()
 
-        print(f"AI News Monitor v0.1.0")
+        print("AI News Monitor v0.1.0")
         print(f"  LLM提供商: {', '.join(config.llm.provider_order) or '未配置'}")
         print(f"  通知模式: {config.notifications.default_mode}")
         print(f"  文章总数: {total} (今日 {today})")
-        print(f" ")
+        print(" ")
         print(f"可用命令: python -m crawler crawl | search | list | status | digest")
         return
 

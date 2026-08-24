@@ -30,9 +30,7 @@ Crawler/
 ├── examples/                   # 📝 示例和测试脚本
 │   ├── main.py
 │   ├── demo_query.py
-│   ├── test_api.py
 │   ├── test_realtime.py
-│   ├── test_subagent.py
 │   └── function_calling_demo.py
 ├── .env.example
 ├── .gitignore
@@ -82,10 +80,10 @@ python -m crawler digest --send         # 生成并发送日报
 # 实时查询（立即去必应/B站/知乎搜索）
 python -m crawler query "绝区零"
 
-# 启动 API 服务（为前端准备）
-uvicorn crawler.api.server:app --host 127.0.0.1 --port 8000
+# 启动 API 服务（内置定时调度器，为前端提供数据 + 后台自动抓取）
+uvicorn crawler.api.server:app --host 127.0.0.1 --port 8001
 
-# 定时调度（保持终端运行）
+# 定时调度（二选一，勿与 API 服务同时启动，否则会重复抓取）
 python -c "from crawler.scheduler.manager import SchedulerManager; SchedulerManager().start(); input('按回车停止...')"
 ```
 

@@ -1,23 +1,36 @@
 """CLI 子命令实现。"""
 
-import json
+import io
 import logging
-from datetime import datetime
+import sys
 
 import click
 from rich.console import Console
 from rich.table import Table
-from rich.markdown import Markdown
 
 from crawler.config import Config, load_sources
 from crawler.scheduler.pipeline import CrawlPipeline
-from crawler.storage.database import get_connection
+from crawler.storage.database import close_connection, get_connection
 from crawler.storage.models import CrawlSource
 from crawler.storage.repository import ArticleRepository
 from crawler.realtime.search import RealtimeSearcher
 
 logger = logging.getLogger(__name__)
-console = Console()
+
+
+def _make_console() -> Console:
+    """构建编码安全的 rich console（GBK 终端下 emoji/• 降级为 '?'，避免崩溃）。"""
+    try:
+        enc = sys.stdout.encoding or "utf-8"
+        wrapped = io.TextIOWrapper(
+            sys.stdout.buffer, encoding=enc, errors="replace", line_buffering=True
+        )
+        return Console(file=wrapped, legacy_windows=False, force_terminal=False)
+    except Exception:
+        return Console(legacy_windows=False, force_terminal=False)
+
+
+console = _make_console()
 
 
 @click.command()
@@ -116,7 +129,7 @@ def status():
     conn = get_connection()
     total = conn.execute("SELECT COUNT(*) FROM articles").fetchone()[0]
     today = conn.execute(
-        "SELECT COUNT(*) FROM articles WHERE date(fetched_at) = date('now')"
+        "SELECT COUNT(*) FROM articles WHERE date(fetched_at, 'localtime') = date('now', 'localtime')"
     ).fetchone()[0]
     unprocessed = conn.execute(
         "SELECT COUNT(*) FROM articles WHERE status = 'new'"
@@ -124,7 +137,7 @@ def status():
     sources_count = conn.execute(
         "SELECT COUNT(DISTINCT source) FROM articles"
     ).fetchone()[0]
-    conn.close()
+    close_connection()
 
     console.print("[bold]系统状态[/bold]\n")
     console.print(f"  总文章数:   {total}")

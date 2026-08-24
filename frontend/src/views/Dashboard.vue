@@ -73,7 +73,6 @@ function doSearch() {
 
       <div class="quick-links">
         <router-link to="/articles" class="quick-link">浏览全部</router-link>
-        <router-link to="/articles/search" class="quick-link">高级搜索</router-link>
         <router-link to="/sources" class="quick-link">数据源</router-link>
         <router-link to="/topics" class="quick-link">主题词</router-link>
         <router-link to="/settings" class="quick-link">设置</router-link>

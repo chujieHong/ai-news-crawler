@@ -1,10 +1,17 @@
 """SQLite 数据库连接与表结构管理。"""
 
 import sqlite3
+import threading
 from pathlib import Path
 from typing import Optional
 
 from crawler.constants import DATABASE_PATH
+
+# 线程本地连接缓存：每个线程一个独立 sqlite 连接。
+# APScheduler 多线程调度 + API 线程池会并发访问同一仓库实例，若共享单连接
+# （check_same_thread=False）会产生 "error return without exception set"、
+# "database is locked" 等竞态，且被 pipeline 的宽泛 except 静默吞掉（丢文章）。
+_thread_local = threading.local()
 
 # 建表 SQL
 CREATE_TABLES = """
@@ -98,13 +105,33 @@ CREATE TABLE IF NOT EXISTS source_states (
 
 
 def get_connection(db_path: Optional[Path] = None) -> sqlite3.Connection:
-    """获取数据库连接，确保表已创建。"""
-    path = db_path or DATABASE_PATH
-    conn = sqlite3.connect(str(path), check_same_thread=False)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA journal_mode=WAL")
-    conn.execute("PRAGMA foreign_keys=ON")
+    """获取当前线程的数据库连接（按路径缓存，每线程一个），确保表已创建。"""
+    path = str(db_path or DATABASE_PATH)
+    conns = getattr(_thread_local, "conns", None)
+    if conns is None:
+        conns = {}
+        _thread_local.conns = conns
+    conn = conns.get(path)
+    if conn is None:
+        conn = sqlite3.connect(path, check_same_thread=False)
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA foreign_keys=ON")
+        conns[path] = conn
     return conn
+
+
+def close_connection() -> None:
+    """关闭并移除当前线程缓存的所有数据库连接（线程退出/仓库 close 时调用）。"""
+    conns = getattr(_thread_local, "conns", None)
+    if conns is None:
+        return
+    for conn in conns.values():
+        try:
+            conn.close()
+        except Exception:
+            pass
+    _thread_local.conns = None
 
 
 def initialize_db(conn: Optional[sqlite3.Connection] = None):
@@ -117,4 +144,4 @@ def initialize_db(conn: Optional[sqlite3.Connection] = None):
         conn.commit()
     finally:
         if should_close:
-            conn.close()
+            close_connection()

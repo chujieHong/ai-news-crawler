@@ -135,6 +135,9 @@ python -m crawler crawl --source 36kr_ai
 uvicorn crawler.api.server:app --host 127.0.0.1 --port 8001
 ```
 
+> ⚠️ **注意：调度器二选一**。API 服务启动时会自动拉起定时调度器。
+> 不要再另外跑根目录的 `run_scheduler.py`，否则两套调度器会重复抓取同一批源。
+
 ### 2. 启动前端
 
 ```bash

@@ -42,6 +42,7 @@ async function handleAdd() {
 }
 
 async function handleRemove(topic) {
+  if (!confirm(`确定要删除主题词「${topic}」吗？删除后爬虫不再收录相关内容。`)) return
   error.value = ''
   try {
     const res = await removeTopic(topic)

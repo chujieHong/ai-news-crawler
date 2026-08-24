@@ -25,8 +25,6 @@ from crawler.notifier.dingtalk_notifier import DingTalkNotifier
 from crawler.notifier.telegram_notifier import TelegramNotifier
 from crawler.notifier.wechat_notifier import WeComNotifier, ServerChanNotifier
 from crawler.parser.html_parser import HtmlParser
-from crawler.parser.readability_parser import ReadabilityParser
-from crawler.parser.rss_parser import RssParser
 from crawler.storage.database import initialize_db
 from crawler.storage.models import Article, CrawlSource, SourceType
 from crawler.storage.repository import ArticleRepository, DigestRepository
@@ -108,6 +106,7 @@ class CrawlPipeline:
             ),
             SourceType.WEB: WebFetcher(
                 timeout=c.timeout, max_retries=c.max_retries,
+                user_agent=c.user_agent,
                 request_delay=c.request_delay, proxy_manager=self.proxy_manager,
             ),
             SourceType.DYNAMIC: DynamicFetcher(
@@ -116,15 +115,8 @@ class CrawlPipeline:
             ),
             SourceType.API: ApiFetcher(
                 timeout=c.timeout, proxy_manager=self.proxy_manager,
+                user_agent=c.user_agent,
             ),
-        }
-
-        # 解析器
-        self.parsers = {
-            SourceType.RSS: RssParser(),
-            SourceType.WEB: ReadabilityParser(),
-            SourceType.DYNAMIC: HtmlParser(),
-            SourceType.API: ReadabilityParser(),
         }
 
         # 去重器
@@ -221,7 +213,7 @@ class CrawlPipeline:
         except Exception as e:
             logger.error(f"抓取失败 {source.name}: {e}")
             self._record_metrics(source.name, False, _elapsed_ms(start_time), error=str(e))
-            logger.debug(f"抓取失败 {source.name} 详细: ", exc_info=True)
+            logger.debug("抓取失败 %s 详细", source.name, exc_info=True)
             return 0
 
         if not raw_articles:
@@ -230,7 +222,6 @@ class CrawlPipeline:
             return 0
 
         # 2. 解析
-        parser = self.parsers.get(source.type, HtmlParser())
         if source.type == SourceType.WEB or source.type == SourceType.DYNAMIC:
             parsed = []
             for raw in raw_articles:
@@ -302,6 +293,7 @@ class CrawlPipeline:
         for article in processed:
             try:
                 article_id = self.article_repo.save(article)
+                article.id = article_id
                 saved_ids.append(article_id)
                 # 更新摘要和评分
                 if article.summary:
@@ -315,7 +307,27 @@ class CrawlPipeline:
         logger.info(f"{source.name}: 完成 {len(saved_ids)}/{len(processed)} 篇")
         articles_count = len(saved_ids)
         self._record_metrics(source.name, True, _elapsed_ms(start_time), articles_count)
+
+        # 5.5 实时推送（config.notifications.default_mode = "realtime" 时逐篇推送）
+        if self.config.notifications.default_mode == "realtime":
+            self._push_realtime(processed)
+
         return articles_count
+
+    def _push_realtime(self, articles: list[Article]) -> None:
+        """实时模式：对已入库文章逐篇推送（digest 模式不调用）。
+
+        此前 send_article 在 5 个通知器里都实现了但全项目零调用，
+        default_mode 切到 realtime 也无任何行为变化。此处补上真实推送路径。
+        """
+        for article in articles:
+            if not article.id:
+                continue
+            for notifier in self.notifiers:
+                try:
+                    notifier.send_article(article)
+                except Exception as e:
+                    logger.warning(f"实时推送失败 ({notifier.get_name()}): {e}")
 
     def _expand_related(self, source: CrawlSource, fetcher,
                         new_articles: list[Article],

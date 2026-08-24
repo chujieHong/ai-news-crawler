@@ -22,6 +22,12 @@ class DigestBuilder:
 
     GROUP_OTHER = "其他"
 
+    # URL 追踪参数：去重时剥掉（如 B站搜索结果的 search_id 每次不同）
+    _TRACKING_PARAMS = (
+        "search_id", "search_query", "query_from", "spm_id_from",
+        "from_source", "vd_source", "utm_source", "utm_medium", "wtsfrom",
+    )
+
     def __init__(self, llm_client: Optional[LLMClient] = None,
                  topics: Optional[list[str]] = None):
         self.llm = llm_client or LLMClient()
@@ -41,7 +47,7 @@ class DigestBuilder:
         period_start = now - timedelta(hours=period_hours)
         period_end = now
 
-        title = title or f"AI 资讯日报 ({now.strftime('%m-%d')})"
+        title = title or f"资讯日报 ({now.strftime('%m-%d')})"
 
         digest = Digest(
             title=title,
@@ -89,7 +95,13 @@ class DigestBuilder:
         buckets: dict[str, list[Article]] = {t: [] for t in self.topics}
         buckets[self.GROUP_OTHER] = []
 
+        seen_urls: set[str] = set()
         for a in articles:
+            norm = self._normalize_url(a.url or "")
+            if norm:
+                if norm in seen_urls:
+                    continue
+                seen_urls.add(norm)
             matched = next((t for t in self.topics if self._match_topic(a, t)), None)
             buckets[matched if matched else self.GROUP_OTHER].append(a)
 
@@ -109,6 +121,18 @@ class DigestBuilder:
         score = a.relevance_score if a.relevance_score is not None else 0.5
         ts = a.fetched_at if a.fetched_at else datetime.min.replace(tzinfo=timezone.utc)
         return (score, ts)
+
+    @staticmethod
+    def _normalize_url(url: str) -> str:
+        """去掉 URL 追踪参数，作为去重键（如 B站搜索结果同视频 search_id 不同）。"""
+        if not url or "?" not in url:
+            return url
+        base, _, qs = url.partition("?")
+        kept = [
+            p for p in qs.split("&") if p
+            and p.split("=", 1)[0] not in DigestBuilder._TRACKING_PARAMS
+        ]
+        return base + ("?" + "&".join(kept) if kept else "")
 
     @staticmethod
     def _match_topic(article: Article, topic: str) -> bool:
@@ -133,7 +157,7 @@ class DigestBuilder:
         try:
             return self.llm.chat(
                 messages=[
-                    {"role": "system", "content": "你是 AI 资讯日报编辑。"},
+                    {"role": "system", "content": "你是资讯日报编辑。"},
                     {"role": "user", "content": prompt},
                 ],
                 max_tokens=256,

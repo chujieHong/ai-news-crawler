@@ -1,8 +1,11 @@
 """FastAPI 应用 — 为前端提供 REST API。"""
 
 import os
+import hmac
 import logging
+import threading
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 from typing import Any, Optional
 
 from fastapi import FastAPI, HTTPException, Query, Depends, Request, Body
@@ -44,7 +47,9 @@ async def verify_token(
     """
     expected = os.getenv("API_TOKEN", "")
     if expected:
-        if not credentials or credentials.credentials != expected:
+        if not credentials or not hmac.compare_digest(
+            credentials.credentials, expected
+        ):
             raise HTTPException(status_code=401, detail="Invalid API Token")
     else:
         # 无 Token 配置时，只允许本地回环访问
@@ -303,7 +308,7 @@ def get_stats(repo: ArticleRepository = Depends(get_repo)):
     """获取统计信息。"""
     total = repo.conn.execute("SELECT COUNT(*) FROM articles").fetchone()[0]
     today = repo.conn.execute(
-        "SELECT COUNT(*) FROM articles WHERE date(fetched_at) = date('now')"
+        "SELECT COUNT(*) FROM articles WHERE date(fetched_at, 'localtime') = date('now', 'localtime')"
     ).fetchone()[0]
     sources = repo.conn.execute(
         "SELECT source, COUNT(*) as cnt FROM articles GROUP BY source ORDER BY cnt DESC"
@@ -316,16 +321,26 @@ def get_stats(repo: ArticleRepository = Depends(get_repo)):
     }
 
 
+# 手动抓取互斥锁：防止连点并发重复抓取
+_manual_crawl_lock = threading.Lock()
+
+
 @app.post("/api/v1/crawl/run", dependencies=[Depends(verify_token)])
 def trigger_crawl():
-    """触发一次手动抓取（需 Token 鉴权）。"""
-    from crawler.scheduler.pipeline import CrawlPipeline
-    import threading
+    """触发一次手动抓取（复用全局 pipeline，防止并发重复抓取）。"""
+    if not _scheduler:
+        raise HTTPException(status_code=503, detail="调度器未初始化")
+    if not _manual_crawl_lock.acquire(blocking=False):
+        raise HTTPException(status_code=409, detail="已有抓取任务在运行中")
 
     def _run():
-        pipe = CrawlPipeline()
-        count = pipe.run_all()
-        print(f"手动抓取完成: {count} 篇")
+        try:
+            count = _scheduler.pipeline.run_all()
+            logger.info(f"手动抓取完成: {count} 篇")
+        except Exception as e:
+            logger.error(f"手动抓取失败: {e}")
+        finally:
+            _manual_crawl_lock.release()
 
     threading.Thread(target=_run, daemon=True).start()
     return {"status": "started", "message": "抓取任务已启动"}
@@ -417,7 +432,7 @@ def _article_to_dict(article, full: bool = False) -> dict:
         "url": article.url,
         "author": article.author,
         "published": article.published.isoformat() if article.published else None,
-        "fetched_at": article.fetched_at.isoformat(),
+        "fetched_at": _to_local_iso(article.fetched_at),
         "summary": article.summary,
         "keywords": article.keywords,
         "relevance_score": article.relevance_score,
@@ -426,3 +441,12 @@ def _article_to_dict(article, full: bool = False) -> dict:
     if full:
         d["content_text"] = article.content_text
     return d
+
+
+def _to_local_iso(dt) -> Optional[str]:
+    """DB 存的 fetched_at 是 UTC naive，转服务器本地时区 ISO（带偏移）便于前端展示。"""
+    if dt is None:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone().isoformat()

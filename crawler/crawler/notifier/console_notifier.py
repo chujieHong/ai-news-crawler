@@ -12,7 +12,7 @@ from rich.console import Console
 from rich.table import Table
 
 from crawler.notifier.base import BaseNotifier
-from crawler.notifier.digest_format import group_emoji
+from crawler.notifier.digest_format import group_emoji, is_summary_useful
 from crawler.storage.models import Article, Digest
 
 
@@ -67,7 +67,7 @@ class ConsoleNotifier(BaseNotifier):
                 for i, article in enumerate(s.articles, 1):
                     score = f" [{article.relevance_score:.2f}]" if article.relevance_score is not None else ""
                     console.print(f"  {i}. [link={article.url}]{article.title}[/link]{score}")
-                    if article.summary:
+                    if is_summary_useful(article.summary):
                         console.print(f"     {article.summary[:60]}...")
             return True
 

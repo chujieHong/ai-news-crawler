@@ -26,7 +26,9 @@ class ReadabilityParser(BaseParser):
         content_text = content_text.strip()
 
         return Article(
+            source="",  # pipeline 会填充 source.name
             url=source_url,
+            title="",   # 无元信息可提取，pipeline 后续可补
             content_text=content_text,
             content_html=raw_html,
         )
