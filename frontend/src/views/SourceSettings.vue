@@ -1,5 +1,5 @@
 <script setup>
-import { reactive, ref, onMounted, computed } from 'vue'
+import { reactive, ref, onMounted, onBeforeUnmount, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getSources, updateSourceFilter } from '../api/index.js'
 
@@ -19,6 +19,38 @@ const saving = ref(false)
 const message = ref('')
 const error = ref('')
 const notFound = ref(false)
+
+// toast 弹窗（3 秒自动消失）
+const toast = ref('')
+const toastType = ref('success') // success | error
+let toastTimer = null
+let backTimer = null
+let isUnmounted = false
+
+// 组件卸载时清理所有定时器，防止保存成功后的「自动返回」定时器残留，
+// 在用户下次进入页面时突然触发 goBack 把页面弹走（孤儿定时器 bug）
+onBeforeUnmount(() => {
+  isUnmounted = true
+  if (toastTimer) clearTimeout(toastTimer)
+  if (backTimer) clearTimeout(backTimer)
+})
+
+function showToast(text, type = 'success') {
+  toast.value = text
+  toastType.value = type
+  if (toastTimer) clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => {
+    toast.value = ''
+  }, 3000)
+}
+
+function goBack() {
+  if (window.history.length > 1) {
+    router.back()
+  } else {
+    router.push('/sources')
+  }
+}
 
 const metricLabels = {
   play: '播放量',
@@ -51,7 +83,10 @@ onMounted(async () => {
 })
 
 function parseNum(v) {
-  const n = Number(v)
+  // 输入框留空/清空后 v-model 可能为 null 或 ''，统一转字符串处理
+  const s = String(v ?? '').trim()
+  if (s === '') return null
+  const n = Number(s)
   return Number.isInteger(n) && n >= 0 ? n : null
 }
 
@@ -60,8 +95,10 @@ function handleConfirm() {
   message.value = ''
   // 校验：任一指标 min > max 报错
   for (const [key, bounds] of Object.entries(filters)) {
-    const min = bounds.min.trim() === '' ? null : Number(bounds.min)
-    const max = bounds.max.trim() === '' ? null : Number(bounds.max)
+    const minStr = String(bounds.min ?? '').trim()
+    const maxStr = String(bounds.max ?? '').trim()
+    const min = minStr === '' ? null : Number(minStr)
+    const max = maxStr === '' ? null : Number(maxStr)
     if (min != null && (!Number.isInteger(min) || min < 0)) {
       error.value = `${metricLabels[key]}的下限需为非负整数`
       return
@@ -86,11 +123,19 @@ function handleConfirm() {
   saving.value = true
   updateSourceFilter(sourceName, payload)
     .then(() => {
-      message.value = '已保存'
-      setTimeout(() => router.back(), 500)
+      // 保存请求可能在页面已卸载后才返回，不再弹 toast 也不自动返回
+      if (isUnmounted) return
+      // 保存成功：弹 3 秒后自动消失的「保存成功！」toast
+      showToast('保存成功！', 'success')
+      backTimer = setTimeout(() => {
+        if (isUnmounted) return
+        goBack()
+      }, 3000)
     })
     .catch((e) => {
-      error.value = '保存失败: ' + (e.response?.data?.detail || e.message)
+      // 保存失败：弹「保存失败」toast
+      showToast('保存失败', 'error')
+      console.error('保存筛选失败:', e.response?.data?.detail || e.message)
     })
     .finally(() => {
       saving.value = false
@@ -108,6 +153,11 @@ const pageTitle = computed(() => {
 </script>
 
 <template>
+  <!-- 全局 toast 弹窗：3 秒后自动消失 -->
+  <transition name="toast-fade">
+    <div v-if="toast" class="toast" :class="toastType">{{ toast }}</div>
+  </transition>
+
   <div class="settings-page">
     <header class="page-header">
       <h1>{{ pageTitle }}</h1>
@@ -151,6 +201,31 @@ const pageTitle = computed(() => {
 </template>
 
 <style scoped>
+/* toast 弹窗：固定在屏幕顶部居中，3 秒后自动消失 */
+.toast {
+  position: fixed;
+  top: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 12px 32px;
+  border-radius: 10px;
+  color: #fff;
+  font-size: .95rem;
+  font-weight: 500;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .18);
+  z-index: 9999;
+  white-space: nowrap;
+}
+.toast.success { background: #16a34a; }
+.toast.error { background: #dc2626; }
+.toast-fade-enter-active, .toast-fade-leave-active {
+  transition: opacity .25s, transform .25s;
+}
+.toast-fade-enter-from, .toast-fade-leave-to {
+  opacity: 0;
+  transform: translateX(-50%) translateY(-12px);
+}
+
 .settings-page { max-width: 720px; margin: 0 auto; padding: 24px; }
 
 .page-header { margin-bottom: 28px; }
