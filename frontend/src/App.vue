@@ -1,80 +1,72 @@
 <script setup>
+import { ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-
+import Icon from './components/Icon.vue'
 const route = useRoute()
-
+const menuOpen = ref(false)
 const navItems = [
-  { path: '/', name: '搜索' },
-  { path: '/articles', name: '浏览' },
+  { path: '/', name: '概览' },
+  { path: '/articles', name: '资讯' },
   { path: '/sources', name: '数据源' },
   { path: '/topics', name: '主题词' },
   { path: '/settings', name: '设置' },
 ]
+watch(
+  () => route.fullPath,
+  () => {
+    menuOpen.value = false
+    document.title = `${route.meta.title || '概览'} · Crawler`
+  },
+  { immediate: true },
+)
 </script>
-
 <template>
   <div class="app-layout">
-    <!-- 只在非首页显示导航栏（首页要干净像 Google） -->
-    <nav class="nav-bar" v-if="route.path !== '/'">
-      <div class="nav-inner">
-        <router-link to="/" class="logo">Crawler Search</router-link>
-        <div class="nav-links">
+    <a class="skip-link" href="#main">跳到主要内容</a>
+    <header class="global-header">
+      <nav class="global-nav" aria-label="主导航">
+        <router-link to="/" class="brand" aria-label="Crawler 首页"
+          ><Icon name="brand" :size="25" /><span>Crawler</span></router-link
+        >
+        <div class="nav-links" :class="{ 'is-open': menuOpen }" id="main-navigation">
           <router-link
             v-for="item in navItems"
             :key="item.path"
             :to="item.path"
-            class="nav-link"
-            :class="{ active: route.path === item.path }"
+            :class="{
+              active: item.path === '/' ? route.path === '/' : route.path.startsWith(item.path),
+            }"
+            :aria-current="
+              (item.path === '/' ? route.path === '/' : route.path.startsWith(item.path))
+                ? 'page'
+                : undefined
+            "
+            >{{ item.name }}</router-link
           >
-            {{ item.name }}
-          </router-link>
         </div>
+        <router-link to="/articles" class="nav-search" aria-label="搜索资讯"
+          ><Icon name="search" :size="19"
+        /></router-link>
+        <button
+          class="menu-toggle icon-button"
+          :aria-expanded="menuOpen"
+          aria-controls="main-navigation"
+          :aria-label="menuOpen ? '关闭导航' : '打开导航'"
+          @click="menuOpen = !menuOpen"
+        >
+          <Icon :name="menuOpen ? 'close' : 'menu'" />
+        </button>
+      </nav>
+    </header>
+    <main id="main" tabindex="-1"><router-view /></main>
+    <footer class="global-footer">
+      <div class="footer-inner">
+        <router-link to="/" class="footer-brand"
+          ><Icon name="brand" :size="18" /> Crawler</router-link
+        >
+        <p>让信息有序，让关注更专注。</p>
+        <span>AI News Monitor</span>
       </div>
-    </nav>
-    <main class="main-content" :class="{ 'no-nav': route.path === '/' }">
-      <router-view />
-    </main>
+    </footer>
   </div>
 </template>
-
-<style>
-:root {
-  --primary: #2563eb;
-  --bg: #f8f9fa;
-  --card-bg: #ffffff;
-  --border: #e5e7eb;
-  --text: #1f2937;
-  --text-secondary: #6b7280;
-}
-
-* { margin: 0; padding: 0; box-sizing: border-box; }
-body {
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
-  background: var(--bg); color: var(--text); line-height: 1.6;
-  -webkit-font-smoothing: antialiased;
-}
-a { color: inherit; }
-</style>
-
-<style scoped>
-.app-layout { min-height: 100vh; }
-.nav-bar {
-  background: white; border-bottom: 1px solid var(--border);
-  position: sticky; top: 0; z-index: 100;
-}
-.nav-inner {
-  max-width: 1024px; margin: 0 auto; padding: 0 24px;
-  display: flex; align-items: center; height: 56px; gap: 32px;
-}
-.logo { font-weight: 700; font-size: 1.05rem; text-decoration: none; color: var(--primary); white-space: nowrap; }
-.nav-links { display: flex; gap: 4px; }
-.nav-link {
-  padding: 6px 14px; border-radius: 8px; text-decoration: none;
-  font-size: .9rem; color: var(--text-secondary); transition: all .15s;
-}
-.nav-link:hover { background: #f3f4f6; color: var(--text); }
-.nav-link.active { background: #eff6ff; color: var(--primary); font-weight: 500; }
-
-.main-content { padding: 24px 0; }
-.main-content.no-nav { padding: 0; }
-</style>

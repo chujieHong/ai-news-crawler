@@ -1,6 +1,7 @@
 """项目常量与默认配置路径。"""
 
 from pathlib import Path
+import os
 
 # 项目根目录 (假设是 crawler/ 的父目录)
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -11,7 +12,7 @@ from dotenv import load_dotenv
 
 _DOTENV_PATHS = [PROJECT_ROOT / ".env", Path.cwd() / ".env"]
 for _p in _DOTENV_PATHS:
-    if _p.is_file():
+    if _p.is_file() and os.getenv("CRAWLER_SKIP_DOTENV") != "1":
         load_dotenv(_p, override=False)
         break
 
@@ -24,7 +25,7 @@ SOURCES_FILE = CONFIG_DIR / "sources.yaml"
 NOTIFICATIONS_FILE = CONFIG_DIR / "notifications.yaml"
 
 # 数据目录
-DATA_DIR = PROJECT_ROOT / "data"
+DATA_DIR = Path(os.getenv("CRAWLER_DATA_DIR", str(PROJECT_ROOT / "data"))).resolve()
 DATABASE_PATH = DATA_DIR / "crawler.db"
 STATE_FILE = DATA_DIR / "state.json"
 TOPICS_FILE = DATA_DIR / "topics.json"
@@ -44,6 +45,7 @@ SOURCE_TYPES = {
     "api": "JSON API 接口",
 }
 
+
 # 文章状态（规范定义在 models.py，此处保留向后兼容）
 # 新代码请使用: from crawler.storage.models import ArticleStatus
 class ArticleStatus:
@@ -52,14 +54,15 @@ class ArticleStatus:
     SENT = "sent"
     FAILED = "failed"
 
+
 # ---------------------------------------------------------------------------
 # 内容处理默认截断值（可被 config.yaml 覆盖）
 # ---------------------------------------------------------------------------
 DEFAULT_TRUNCATION = {
-    "content_for_scoring": 800,     # LLM 评分时截取的文章长度
-    "content_for_summary": 3000,    # LLM 摘要时截取的文章长度
+    "content_for_scoring": 800,  # LLM 评分时截取的文章长度
+    "content_for_summary": 3000,  # LLM 摘要时截取的文章长度
     "content_for_keypoints": 3000,  # 关键点提取时截取的长度
-    "rss_content_max": 10000,       # RSS 内容最大保留长度
+    "rss_content_max": 10000,  # RSS 内容最大保留长度
     "digest_article_preview": 100,  # 日报中每篇文章预览长度
 }
 

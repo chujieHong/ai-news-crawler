@@ -3,8 +3,41 @@
 import json
 import os
 import re
+import logging
+import tempfile
+import threading
+from functools import wraps
 from pathlib import Path
 from typing import Any, Optional
+
+CONFIG_LOCK = threading.RLock()
+
+
+def synchronized_config(function):
+    @wraps(function)
+    def wrapped(*args, **kwargs):
+        with CONFIG_LOCK:
+            return function(*args, **kwargs)
+
+    return wrapped
+
+
+def atomic_json(path: Path, data) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            "w", encoding="utf-8", dir=path.parent, suffix=".tmp", delete=False
+        ) as handle:
+            temporary = Path(handle.name)
+            json.dump(data, handle, ensure_ascii=False, indent=2)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, path)
+    finally:
+        if temporary and temporary.exists():
+            temporary.unlink()
+
 
 import yaml
 from pydantic import BaseModel, Field
@@ -25,6 +58,7 @@ from crawler.constants import (
 
 class LLMProviderConfig(BaseModel):
     """单个 LLM 提供商的配置。"""
+
     api_key: str = ""
     base_url: str = ""
     model: str = ""
@@ -35,6 +69,7 @@ class LLMProviderConfig(BaseModel):
 
 class LLMConfig(BaseModel):
     """LLM 配置，包含多个提供商。"""
+
     provider_order: list[str] = ["deepseek", "volcengine"]
     deepseek: LLMProviderConfig = LLMProviderConfig(
         base_url="https://api.deepseek.com",
@@ -48,6 +83,7 @@ class LLMConfig(BaseModel):
 
 class FilterConfig(BaseModel):
     """过滤配置。"""
+
     relevance_threshold: float = 0.6
     max_articles_per_run: int = 50
     dedup_method: str = "url_simhash"
@@ -55,18 +91,20 @@ class FilterConfig(BaseModel):
 
 class ProxyConfig(BaseModel):
     """代理池配置。"""
+
     enabled: bool = False
     proxy_list: list[str] = Field(default_factory=list)  # 静态代理列表
-    fetch_url: str = ""                                  # 动态代理API
+    fetch_url: str = ""  # 动态代理API
     test_url: str = "https://httpbin.org/ip"
     test_timeout: int = 5
     blacklist_seconds: int = 60
     max_retries: int = 3
-    browser_proxy: str = ""                              # Playwright 浏览器代理
+    browser_proxy: str = ""  # Playwright 浏览器代理
 
 
 class CrawlerConfig(BaseModel):
     """爬虫行为配置。"""
+
     request_delay: float = 2.0
     user_agent: str = DEFAULT_USER_AGENT
     timeout: int = 30
@@ -78,6 +116,7 @@ class CrawlerConfig(BaseModel):
 
 class InterestsConfig(BaseModel):
     """用户兴趣配置。"""
+
     topics: list[str] = Field(default_factory=list)
     keywords_include: list[str] = Field(default_factory=list)
     keywords_exclude: list[str] = Field(default_factory=list)
@@ -89,6 +128,7 @@ class NotificationChannel(BaseModel):
     使用 model_config extra="allow" 允许 YAML 中的渠道专用字段
     （如 bot_token, chat_id, webhook_url, send_key, secret 等）透传。
     """
+
     model_config = {"extra": "allow"}
 
     name: str
@@ -98,6 +138,7 @@ class NotificationChannel(BaseModel):
 
 class NotificationsConfig(BaseModel):
     """通知配置。"""
+
     default_mode: str = "digest"
     digest_schedule: str = "0 9,18 * * *"
     channels: list[NotificationChannel] = Field(default_factory=list)
@@ -105,6 +146,7 @@ class NotificationsConfig(BaseModel):
 
 class MonitorConfig(BaseModel):
     """监控指标配置。"""
+
     enabled: bool = True
     metrics_file: str = "./data/metrics.json"
     # 保留最近 N 小时的逐小时明细
@@ -113,6 +155,7 @@ class MonitorConfig(BaseModel):
 
 class Config(BaseModel):
     """应用全局配置。"""
+
     app_name: str = "AI News Monitor"
     data_dir: str = "./data"
     log_level: str = "INFO"
@@ -214,18 +257,16 @@ class Config(BaseModel):
     def _load_notifications_file() -> dict:
         """加载独立的 notifications.yaml 文件（向后兼容）。"""
         from crawler.constants import NOTIFICATIONS_FILE
+
         if NOTIFICATIONS_FILE.exists():
             with open(NOTIFICATIONS_FILE, encoding="utf-8") as f:
                 return yaml.safe_load(f) or {}
         return {}
 
-
     @staticmethod
     def save_topics(topics: list[str]) -> None:
         """将主题词列表持久化到 data/topics.json，不修改 config.yaml。"""
-        DATA_DIR.mkdir(parents=True, exist_ok=True)
-        with open(TOPICS_FILE, "w", encoding="utf-8", newline="\n") as f:
-            json.dump({"topics": topics}, f, ensure_ascii=False, indent=2)
+        atomic_json(TOPICS_FILE, {"topics": topics})
 
     @staticmethod
     def load_settings() -> dict:
@@ -243,9 +284,7 @@ class Config(BaseModel):
     @staticmethod
     def save_settings(settings: dict) -> None:
         """将运行时设置持久化到 data/settings.json，不修改 config.yaml。"""
-        DATA_DIR.mkdir(parents=True, exist_ok=True)
-        with open(SETTINGS_FILE, "w", encoding="utf-8", newline="\n") as f:
-            json.dump(settings, f, ensure_ascii=False, indent=2)
+        atomic_json(SETTINGS_FILE, settings)
 
     @staticmethod
     def _load_runtime_topics() -> Optional[list[str]]:
@@ -282,17 +321,17 @@ def load_sources() -> list[dict]:
 
 def save_sources(sources: list[dict]) -> None:
     """将数据源列表持久化到 data/sources.json，不修改 sources.yaml。"""
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
-    with open(SOURCES_RUNTIME_FILE, "w", encoding="utf-8", newline="\n") as f:
-        json.dump({"sources": sources}, f, ensure_ascii=False, indent=2)
+    atomic_json(SOURCES_RUNTIME_FILE, {"sources": sources})
 
 
 def load_notifications() -> dict:
     """加载通知配置（兼容接口，优先使用 Config.load().notifications）。"""
     import warnings
+
     warnings.warn(
         "load_notifications() 已弃用，请使用 Config.load().notifications",
-        DeprecationWarning, stacklevel=2,
+        DeprecationWarning,
+        stacklevel=2,
     )
     if NOTIFICATIONS_FILE.exists():
         with open(NOTIFICATIONS_FILE, encoding="utf-8") as f:

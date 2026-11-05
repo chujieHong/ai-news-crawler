@@ -101,6 +101,24 @@ CREATE TABLE IF NOT EXISTS source_states (
     error_count     INTEGER DEFAULT 0,
     last_error      TEXT
 );
+
+-- 单轮抓取记录（健康面板地基，每轮抓取入口/出口各写一行）
+CREATE TABLE IF NOT EXISTS crawl_runs (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    source_name   TEXT    NOT NULL,
+    started_at    TIMESTAMP NOT NULL,
+    finished_at   TIMESTAMP,
+    status        TEXT    NOT NULL,    -- running | success | failed | partial
+    articles_new  INTEGER DEFAULT 0,
+    articles_dup  INTEGER DEFAULT 0,
+    error_code    TEXT,                -- -412 / -403 / timeout / parse / llm / db / unknown
+    error_message TEXT,                -- 截断 500 字
+    duration_ms   INTEGER,
+    trigger       TEXT DEFAULT 'scheduled'  -- scheduled | manual | api
+);
+CREATE INDEX IF NOT EXISTS idx_runs_source_time ON crawl_runs(source_name, started_at DESC);
+CREATE INDEX IF NOT EXISTS idx_runs_status     ON crawl_runs(status, started_at DESC);
+CREATE INDEX IF NOT EXISTS idx_runs_started_at ON crawl_runs(started_at DESC);
 """
 
 
@@ -141,7 +159,67 @@ def initialize_db(conn: Optional[sqlite3.Connection] = None):
 
     try:
         conn.executescript(CREATE_TABLES)
+        _migrate(conn)
         conn.commit()
     finally:
         if should_close:
             close_connection()
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    """Additive, idempotent migration. Existing articles stay visible."""
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(articles)")}
+    additions = {
+        "content_kind": "TEXT NOT NULL DEFAULT 'text'",
+        "thumbnail": "TEXT NOT NULL DEFAULT ''",
+        "duration": "TEXT NOT NULL DEFAULT ''",
+        "stats": "TEXT NOT NULL DEFAULT '{}'",
+        "summary_status": "TEXT NOT NULL DEFAULT 'pending'",
+        "summary_error": "TEXT NOT NULL DEFAULT ''",
+        "processing_state": "TEXT NOT NULL DEFAULT 'accepted'",
+        "processing_error": "TEXT NOT NULL DEFAULT ''",
+        "processing_attempts": "INTEGER NOT NULL DEFAULT 0",
+        "retry_at": "TIMESTAMP",
+        "is_read": "INTEGER NOT NULL DEFAULT 0",
+        "is_saved": "INTEGER NOT NULL DEFAULT 0",
+        "feedback": "TEXT NOT NULL DEFAULT ''",
+    }
+    for name, definition in additions.items():
+        if name not in columns:
+            conn.execute(f"ALTER TABLE articles ADD COLUMN {name} {definition}")
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_articles_processing ON articles(processing_state, retry_at)"
+    )
+    if "summary_status" not in columns:
+        from crawler.content_quality import summary_status
+        from crawler.filter.deduplicator import Deduplicator
+
+        for row in conn.execute(
+            "SELECT id, url, summary, content_text, fingerprint FROM articles"
+        ).fetchall():
+            fp = Deduplicator._compute_simhash(row[3])
+            conn.execute(
+                "UPDATE articles SET summary_status=?, content_kind=?, fingerprint=? WHERE id=?",
+                (
+                    summary_status(row[2], row[3]),
+                    "video" if "bilibili.com/video/" in row[1] else "text",
+                    row[4] or (f"{fp:016x}" if fp is not None else ""),
+                    row[0],
+                ),
+            )
+    run_columns = {row[1] for row in conn.execute("PRAGMA table_info(crawl_runs)")}
+    for name in (
+        "articles_fetched",
+        "articles_filtered",
+        "articles_rejected",
+        "articles_pending",
+        "summary_failed",
+    ):
+        if name not in run_columns:
+            conn.execute(
+                f"ALTER TABLE crawl_runs ADD COLUMN {name} INTEGER NOT NULL DEFAULT 0"
+            )
+    conn.execute(
+        """UPDATE crawl_runs SET status='success'
+                 WHERE status='partial' AND articles_new=0 AND error_code IS NULL"""
+    )

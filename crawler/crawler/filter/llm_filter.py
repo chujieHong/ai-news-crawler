@@ -14,8 +14,12 @@ logger = logging.getLogger(__name__)
 class LLMFilter:
     """使用 LLM 判断文章是否与用户兴趣相关。"""
 
-    def __init__(self, interests: list[str], llm_client: Optional[LLMClient] = None,
-                 threshold: float = 0.6):
+    def __init__(
+        self,
+        interests: list[str],
+        llm_client: Optional[LLMClient] = None,
+        threshold: float = 0.6,
+    ):
         self.interests = interests
         self.llm = llm_client or LLMClient()
         self.threshold = threshold
@@ -42,7 +46,10 @@ class LLMFilter:
         try:
             text = self.llm.chat(
                 messages=[
-                    {"role": "system", "content": "你是一个 AI 资讯筛选助手。请严格按 JSON 格式返回。"},
+                    {
+                        "role": "system",
+                        "content": "你是一个 AI 资讯筛选助手。请严格按 JSON 格式返回。",
+                    },
                     {"role": "user", "content": prompt},
                 ],
                 max_tokens=256,
@@ -55,8 +62,7 @@ class LLMFilter:
 
         except Exception as e:
             logger.warning(f"LLM 评分失败 (保守拒绝): {e}")
-            # 略低于阈值 → 此条暂不收录，下次 LLM 恢复后可重新处理
-            return max(0.0, self.threshold - 0.05)
+            raise RuntimeError(f"LLM 评分暂不可用: {e}") from e
 
     def update_interests(self, topics: list[str]) -> None:
         """运行时更新兴趣主题词列表，无需重建对象。"""

@@ -1,199 +1,220 @@
-"""抓取监控指标采集器 — 记录请求量、成功率、延迟、来源状态。
+"""抓取监控指标采集器 — 读写统一改为基于 crawl_runs 表。
 
-数据持久化到 JSON 文件，保留逐小时明细（默认7天）。
+历史变更：
+- 旧实现把数据写到 data/metrics.json，APScheduler 高频写有 IO 风险
+- 新实现把每轮抓取写 crawl_runs（由 pipeline.run_source 调用），
+  本类只做读取聚合（按小时 / 按源 / 总体），零写入
+- 公共方法签名与旧版完全一致：pipeline.py 与 commands.py 不需要改动
+
+迁移说明：
+- data/metrics.json 不再被读取，写入时会被忽略
+- 旧数据没有 source→error_code 细节，价值有限，本次不迁移
 """
-
-import json
-import os
-import time
-import threading
 import logging
-from collections import defaultdict
+import time
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Optional
+
+from crawler.storage.database import get_connection
+from crawler.storage.models import ErrorCode
+from crawler.storage.repository import CrawlRunsRepository
 
 logger = logging.getLogger(__name__)
 
 
 class MetricsCollector:
-    """抓取指标采集器。
+    """抓取指标采集器（读端）。
 
     跟踪维度:
     - 总请求数、成功数、失败数、平均延迟
     - 按来源统计（请求数、成功率、文章发现数、最后运行时间等）
     - 逐小时聚合（保留 N 小时）
     - 运行历史摘要
+
+    注：实际抓取元数据由 pipeline 写入 crawl_runs 表，本类只读。
     """
 
     def __init__(self, file_path: str = "./data/metrics.json", retention_hours: int = 168):
+        # 保留参数 file_path 仅为向后兼容（pipeline 构造时传）
+        # 实际数据来源是 SQLite crawl_runs
         self.file_path = Path(file_path)
         self.retention_hours = retention_hours
-        self._lock = threading.Lock()
-        self._metrics = self._load()
+        self._runs = CrawlRunsRepository()
 
     # ------------------------------------------------------------------
-    # 公开 API
+    # 写 API（保持旧签名，但仅写 crawl_runs 的占位行；详见 pipeline）
     # ------------------------------------------------------------------
 
     def record_request(self, source: str, success: bool, latency_ms: float,
                        articles_count: int = 0, error: str = ""):
-        """记录一次请求结果。线程安全。"""
-        with self._lock:
-            self._record_request_locked(source, success, latency_ms, articles_count, error)
-            self._save()
+        """兼容旧调用。
 
-    def _record_request_locked(self, source: str, success: bool, latency_ms: float,
-                                articles_count: int = 0, error: str = ""):
-        """record_request 的加锁内部实现（已持有锁时调用）。"""
-        now = time.time()
-        hour_key = datetime.now().strftime("%Y-%m-%dT%H:00:00")
-
-        self._metrics["total_requests"] += 1
-        if success:
-            self._metrics["success_count"] += 1
-        else:
-            self._metrics["failure_count"] += 1
-        self._metrics["total_latency_ms"] += latency_ms
-
-        # 按来源统计
-        src = self._metrics["sources"].setdefault(source, {
-            "requests": 0, "success": 0, "failure": 0,
-            "total_latency_ms": 0, "articles_found": 0,
-            "last_run": "", "last_error": "",
-        })
-        src["requests"] += 1
-        if success:
-            src["success"] += 1
-        else:
-            src["failure"] += 1
-        src["total_latency_ms"] += latency_ms
-        src["articles_found"] += articles_count
-        src["last_run"] = datetime.now().isoformat()
-        if error:
-            src["last_error"] = error[:200]
-
-        # 逐小时明细
-        hourly = self._metrics["hourly"]
-        if hourly and hourly[-1]["timestamp"] == hour_key:
-            h = hourly[-1]
-        else:
-            h = {"timestamp": hour_key, "requests": 0, "success": 0,
-                 "failure": 0, "total_latency_ms": 0, "articles": 0}
-            hourly.append(h)
-
-        h["requests"] += 1
-        if success:
-            h["success"] += 1
-        else:
-            h["failure"] += 1
-        h["total_latency_ms"] += latency_ms
-        h["articles"] += articles_count
-
-        # 清理过期明细
-        self._prune_hourly()
+        注意：实际写入已迁移到 pipeline.run_source（CrawlRunsRepository）。
+        此方法保留为 no-op，避免误用导致数据双写。返回时打 WARNING。
+        """
+        logger.debug(
+            "MetricsCollector.record_request 已弃用直接调用，"
+            "请通过 pipeline.run_source 走 crawl_runs 表。source=%s",
+            source,
+        )
 
     def record_error(self, source: str, error: str):
-        """快捷记录一次失败。"""
-        self.record_request(source=source, success=False, latency_ms=0, error=str(error)[:200])
+        """兼容旧调用。实际写操作由 pipeline 负责（finish_failed）。"""
+        logger.debug(
+            "MetricsCollector.record_error 已弃用直接调用，请通过 pipeline.run_source。"
+        )
+
+    # ------------------------------------------------------------------
+    # 读 API — 全部走 crawl_runs SQL 聚合
+    # ------------------------------------------------------------------
 
     def get_summary(self) -> dict:
         """获取总体统计摘要。"""
-        m = self._metrics
-        total = m["total_requests"]
-        success_rate = (m["success_count"] / total * 100) if total > 0 else 0
-        avg_latency = (m["total_latency_ms"] / m["success_count"]) if m["success_count"] > 0 else 0
+        conn = get_connection()
+        row = conn.execute(
+            """SELECT
+                 COUNT(*) AS total,
+                 SUM(CASE WHEN status = 'success' THEN 1 ELSE 0 END) AS success,
+                 SUM(CASE WHEN status = 'failed'  THEN 1 ELSE 0 END) AS failed,
+                 SUM(CASE WHEN status = 'partial' THEN 1 ELSE 0 END) AS partial,
+                 COALESCE(AVG(duration_ms), 0) AS avg_latency
+               FROM crawl_runs
+               WHERE status != 'running'"""
+        ).fetchone()
+
+        total = row["total"] or 0
+        success = row["success"] or 0
+        failed = row["failed"] or 0
+        partial = row["partial"] or 0
+        success_rate = (success / total * 100) if total > 0 else 0
+
+        # 文章总数
+        arts_row = conn.execute(
+            "SELECT COALESCE(SUM(articles_new), 0) AS a FROM crawl_runs"
+        ).fetchone()
+
+        # 源数（distinct）
+        src_row = conn.execute(
+            "SELECT COUNT(DISTINCT source_name) AS s FROM crawl_runs"
+        ).fetchone()
+
+        # 最近一小时
+        last_hour = self._get_last_hour_dict()
 
         return {
             "total_requests": total,
-            "success_count": m["success_count"],
-            "failure_count": m["failure_count"],
+            "success_count": success,
+            "failure_count": failed,
+            "partial_count": partial,
             "success_rate": round(success_rate, 1),
-            "avg_latency_ms": round(avg_latency, 1),
-            "source_count": len(m["sources"]),
-            "total_articles_found": sum(
-                s["articles_found"] for s in m["sources"].values()
-            ),
-            "last_hour": m["hourly"][-1] if m["hourly"] else None,
-            "uptime_hours": round(
-                (m["hourly"][-1]["timestamp"] != m["hourly"][0]["timestamp"]) * len(m["hourly"])
-                if len(m["hourly"]) > 1 else 1, 1
-            ),
+            "avg_latency_ms": round(row["avg_latency"] or 0, 1),
+            "source_count": src_row["s"] or 0,
+            "total_articles_found": arts_row["a"] or 0,
+            "last_hour": last_hour,
+            "uptime_hours": self._uptime_hours(),
         }
 
     def get_source_stats(self, source: str) -> Optional[dict]:
         """获取特定来源的统计。"""
-        raw = self._metrics["sources"].get(source)
-        if not raw:
-            return None
-        total = raw["requests"]
+        conn = get_connection()
+        row = conn.execute(
+            """SELECT
+                 COUNT(*) AS requests,
+                 SUM(CASE WHEN status = 'success' THEN 1 ELSE 0 END) AS success,
+                 SUM(CASE WHEN status = 'failed'  THEN 1 ELSE 0 END) AS failure,
+                 SUM(CASE WHEN status = 'partial' THEN 1 ELSE 0 END) AS partial,
+                 COALESCE(SUM(articles_new), 0) AS articles_found,
+                 COALESCE(AVG(duration_ms), 0) AS avg_latency,
+                 MAX(started_at) AS last_run,
+                 (SELECT error_message FROM crawl_runs
+                    WHERE source_name = ? AND status = 'failed'
+                    ORDER BY started_at DESC LIMIT 1) AS last_error
+               FROM crawl_runs
+               WHERE source_name = ? AND status != 'running'""",
+            (source, source),
+        ).fetchone()
+
+        requests = row["requests"] or 0
+        if requests == 0:
+            # 该源还没有任何完成的 run
+            # 但如果只有 running 记录，仍返回 0 统计
+            running_row = conn.execute(
+                "SELECT COUNT(*) AS n FROM crawl_runs WHERE source_name = ?",
+                (source,),
+            ).fetchone()
+            if not running_row or running_row["n"] == 0:
+                return None
+
+        success = row["success"] or 0
+        failure = row["failure"] or 0
+        success_rate = (success / requests * 100) if requests > 0 else 0
+
         return {
-            **raw,
-            "success_rate": round(raw["success"] / total * 100, 1) if total > 0 else 0,
-            "avg_latency_ms": round(raw["total_latency_ms"] / raw["success"], 1)
-            if raw["success"] > 0 else 0,
+            "requests": requests,
+            "success": success,
+            "failure": failure,
+            "partial": row["partial"] or 0,
+            "articles_found": row["articles_found"] or 0,
+            "avg_latency_ms": round(row["avg_latency"] or 0, 1),
+            "success_rate": round(success_rate, 1),
+            "last_run": row["last_run"] or "",
+            "last_error": row["last_error"] or "",
         }
 
     def get_all_source_stats(self) -> dict[str, dict]:
         """获取所有来源的统计。"""
-        return {
-            name: self.get_source_stats(name)
-            for name in self._metrics["sources"]
-        }
+        conn = get_connection()
+        rows = conn.execute(
+            """SELECT DISTINCT source_name FROM crawl_runs ORDER BY source_name"""
+        ).fetchall()
+        return {r["source_name"]: self.get_source_stats(r["source_name"])
+                for r in rows if self.get_source_stats(r["source_name"])}
 
     def reset(self):
-        """重置所有指标。线程安全。"""
-        with self._lock:
-            self._metrics = self._empty()
-            self._save()
+        """重置所有指标 = 清空 crawl_runs 表。"""
+        conn = get_connection()
+        conn.execute("DELETE FROM crawl_runs")
+        conn.commit()
+        logger.warning("MetricsCollector.reset() 已清空 crawl_runs 表")
 
     # ------------------------------------------------------------------
     # 内部方法
     # ------------------------------------------------------------------
 
-    @staticmethod
-    def _empty() -> dict:
+    def _get_last_hour_dict(self) -> Optional[dict]:
+        """最近 1 小时的聚合（与旧版格式兼容）。"""
+        conn = get_connection()
+        row = conn.execute(
+            """SELECT
+                 COUNT(*) AS requests,
+                 SUM(CASE WHEN status = 'success' THEN 1 ELSE 0 END) AS success,
+                 SUM(CASE WHEN status = 'failed'  THEN 1 ELSE 0 END) AS failure,
+                 COALESCE(SUM(articles_new), 0) AS articles
+               FROM crawl_runs
+               WHERE started_at >= datetime('now', '-1 hour')
+                 AND status != 'running'"""
+        ).fetchone()
+        requests = row["requests"] or 0
+        if requests == 0:
+            return None
         return {
-            "total_requests": 0,
-            "success_count": 0,
-            "failure_count": 0,
-            "total_latency_ms": 0,
-            "sources": {},
-            "hourly": [],
-            "created_at": datetime.now().isoformat(),
-            "updated_at": datetime.now().isoformat(),
+            "timestamp": datetime.now().strftime("%Y-%m-%dT%H:00:00"),
+            "requests": requests,
+            "success": row["success"] or 0,
+            "failure": row["failure"] or 0,
+            "articles": row["articles"] or 0,
         }
 
-    def _load(self) -> dict:
-        if self.file_path.exists():
-            try:
-                with open(self.file_path, encoding="utf-8") as f:
-                    data = json.load(f)
-                    # 兼容旧格式
-                    if "sources" not in data:
-                        data["sources"] = {}
-                    if "hourly" not in data:
-                        data["hourly"] = []
-                    return data
-            except (json.JSONDecodeError, OSError) as e:
-                logger.warning(f"指标文件读取失败，重置: {e}")
-        return self._empty()
-
-    def _save(self):
-        """保存指标到 JSON 文件。"""
-        self._metrics["updated_at"] = datetime.now().isoformat()
-        try:
-            self.file_path.parent.mkdir(parents=True, exist_ok=True)
-            with open(self.file_path, "w", encoding="utf-8") as f:
-                json.dump(self._metrics, f, ensure_ascii=False, indent=2)
-        except OSError as e:
-            logger.error(f"指标保存失败: {e}")
-
-    def _prune_hourly(self):
-        """清理超出保留时长的逐小时明细。"""
-        cutoff = datetime.now() - timedelta(hours=self.retention_hours)
-        cutoff_key = cutoff.strftime("%Y-%m-%dT%H:00:00")
-        self._metrics["hourly"] = [
-            h for h in self._metrics["hourly"]
-            if h["timestamp"] >= cutoff_key
-        ]
+    def _uptime_hours(self) -> float:
+        """从最早一条 crawl_runs 到现在的运行小时数。"""
+        conn = get_connection()
+        row = conn.execute(
+            "SELECT MIN(started_at) AS first, MAX(started_at) AS last FROM crawl_runs"
+        ).fetchone()
+        if not row or not row["first"] or not row["last"]:
+            return 0.0
+        first = datetime.fromisoformat(row["first"])
+        last = datetime.fromisoformat(row["last"])
+        delta = (last - first).total_seconds() / 3600
+        return round(max(delta, 0.0), 1)

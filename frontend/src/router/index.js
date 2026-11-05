@@ -7,9 +7,14 @@ import Topics from '../views/Topics.vue'
 import Settings from '../views/Settings.vue'
 
 const routes = [
-  { path: '/', name: 'dashboard', component: Dashboard, meta: { title: '仪表盘' } },
+  { path: '/', name: 'dashboard', component: Dashboard, meta: { title: '概览' } },
   { path: '/articles', name: 'articles', component: ArticleList, meta: { title: '文章列表' } },
-  { path: '/articles/:id', name: 'article-detail', component: ArticleDetail, meta: { title: '文章详情' } },
+  {
+    path: '/articles/:id',
+    name: 'article-detail',
+    component: ArticleDetail,
+    meta: { title: '文章详情' },
+  },
   { path: '/sources', name: 'sources', component: Sources, meta: { title: '数据源' } },
   {
     path: '/sources/:name/settings',
@@ -24,6 +29,11 @@ const routes = [
 const router = createRouter({
   history: createWebHistory(),
   routes,
+  scrollBehavior(to, from, savedPosition) {
+    if (savedPosition) return savedPosition
+    if (to.path === from.path && to.query.page === from.query.page) return
+    return { top: 0 }
+  },
 })
 
 export default router

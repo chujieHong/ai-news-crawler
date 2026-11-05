@@ -85,8 +85,13 @@ class DynamicFetcher(BaseFetcher):
     3. BROWSER_PROXY 环境变量
     """
 
-    def __init__(self, timeout: int = 30000, proxy_manager: Optional[ProxyManager] = None,
-                 browser_proxy: str = "", stealth: bool = True):
+    def __init__(
+        self,
+        timeout: int = 30000,
+        proxy_manager: Optional[ProxyManager] = None,
+        browser_proxy: str = "",
+        stealth: bool = True,
+    ):
         """
         Args:
             timeout: 页面加载超时（毫秒）
@@ -100,10 +105,7 @@ class DynamicFetcher(BaseFetcher):
         self.browser_channel = os.getenv("BROWSER_CHANNEL", "msedge") or None
 
         # 浏览器代理优先级: 参数 > config > 环境变量
-        self.browser_proxy = (
-            browser_proxy
-            or os.getenv("BROWSER_PROXY", "")
-        )
+        self.browser_proxy = browser_proxy or os.getenv("BROWSER_PROXY", "")
 
     def fetch(self, source: CrawlSource) -> list[Article]:
         """打开页面，等待加载完成，返回 HTML。"""
@@ -122,6 +124,11 @@ class DynamicFetcher(BaseFetcher):
 
     def _fetch_dynamic(self, url: str, selectors: dict | None = None) -> str:
         """启动无头浏览器，获取渲染后的 HTML。"""
+        if os.getenv("APP_ENV") == "production":
+            raise ValueError("生产动态抓取需要独立网络隔离，当前已禁用")
+        from crawler.fetcher.network_policy import validate_url
+
+        validate_url(url, resolve=True)
         launch_kwargs = {"headless": True}
         if self.browser_channel:
             launch_kwargs["channel"] = self.browser_channel
@@ -138,6 +145,18 @@ class DynamicFetcher(BaseFetcher):
                 locale="zh-CN",
                 timezone_id="Asia/Shanghai",
             )
+
+            def guard(route):
+                try:
+                    if route.request.url.startswith(("http://", "https://")):
+                        validate_url(route.request.url, resolve=True)
+                    elif not route.request.url.startswith(("data:", "blob:", "about:")):
+                        raise ValueError("不支持的网络协议")
+                    route.continue_()
+                except Exception:
+                    route.abort()
+
+            context.route("**/*", guard)
             page = context.new_page()
 
             try:

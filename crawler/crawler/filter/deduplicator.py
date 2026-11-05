@@ -49,7 +49,10 @@ class Deduplicator:
             if self.method in ("url", "url_simhash"):
                 self._seen_urls.add(article.url)
 
-            if self.method in ("simhash", "url_simhash"):
+            if (
+                self.method in ("simhash", "url_simhash")
+                and getattr(article, "content_kind", "text") != "video"
+            ):
                 fp = self._compute_simhash(article.content_text)
                 if fp is not None:
                     bit_count = fp.bit_count()
@@ -59,6 +62,8 @@ class Deduplicator:
         return article.url in self._seen_urls
 
     def _check_simhash(self, article) -> bool:
+        if getattr(article, "content_kind", "text") == "video":
+            return False
         fp = self._compute_simhash(article.content_text)
         if fp is None:
             return False
@@ -96,7 +101,7 @@ class Deduplicator:
             return None
 
         # 字符级 3-gram（兼容中文+英文混合文本）
-        grams = [text[i:i + 3] for i in range(len(text) - 2)]
+        grams = [text[i : i + 3] for i in range(len(text) - 2)]
         # 去重保留频次信息：重复的 gram 就是隐式加权
         if not grams:
             return None
@@ -114,7 +119,7 @@ class Deduplicator:
         fingerprint = 0
         for i in range(64):
             if v[i] > 0:
-                fingerprint |= (1 << i)
+                fingerprint |= 1 << i
 
         return fingerprint
 

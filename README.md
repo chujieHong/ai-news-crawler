@@ -7,7 +7,7 @@
 ![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?style=flat-square&logo=fastapi&logoColor=white)
 ![Vue](https://img.shields.io/badge/Vue-3.5-4FC08D?style=flat-square&logo=vue.js&logoColor=white)
-![Vite](https://img.shields.io/badge/Vite-5-646CFF?style=flat-square&logo=vite&logoColor=white)
+![Vite](https://img.shields.io/badge/Vite-8-646CFF?style=flat-square&logo=vite&logoColor=white)
 ![SQLite](https://img.shields.io/badge/SQLite-FTS5-003B57?style=flat-square&logo=sqlite&logoColor=white)
 ![APScheduler](https://img.shields.io/badge/APScheduler-3.10-990000?style=flat-square)
 
@@ -258,7 +258,7 @@ sudo bash deploy.sh                   # 装依赖 + 配 nginx + 注册开机自�
 |------|------|------|
 | `DEEPSEEK_API_KEY` | 否 | DeepSeek API Key（LLM 过滤，未配则跳过） |
 | `VOLCENGINE_API_KEY` | 否 | 豆包（火山引擎）API Key |
-| `API_TOKEN` | 否 | 后端访问令牌（留空时仅允许本地回环访问） |
+| `API_TOKEN` | 否 | 后端访问令牌（开发环境留空时仅允许本地回环访问；生产环境必填） |
 
 ## ❓ 常见问题
 
@@ -277,3 +277,32 @@ A：SQLite 单文件 `crawler/data/crawler.db`，含 FTS5 全文索引，零配�
 ## 📄 License
 
 [MIT](LICENSE)
+
+
+## 可靠性与阅读管理（2026-11）
+
+- 候选内容先持久化，再按单轮上限处理。剩余内容不会因提前去重而丢失；临时失败间隔 5 分钟、最多自动尝试 3 次，可从详情手动重新排队。
+- URL 去重与指纹分别恢复；重复采集不修改首次收录时间。视频使用 URL 去重，避免通用简介导致误判。
+- 摘要分为 ready / insufficient / unavailable / invalid / failed / pending；历史无效摘要保留原值供排查，但不作为有效摘要展示。
+- 已读、收藏、稍后读及不感兴趣保存于 SQLite；全文搜索支持来源、主题和阅读视图组合筛选。
+- 首页显示每个来源的最近轮次、最近成功、过滤计数、积压、重试上限，并每 30 秒刷新。
+- API 使用数据目录锁保证单个调度器；启动时将上次未完成任务标记为中断。仍需单个 worker，未引入分布式任务系统。
+- 升级为追加字段迁移，不删除既有资讯。首次升级前请备份 `crawler/data/`；部署脚本保留配置，并在覆盖代码前备份运行时数据。
+
+后端安装使用锁文件：
+
+```bash
+cd crawler
+pip install -r requirements.lock
+python -m unittest discover -s tests -v
+```
+
+GitHub Actions 在 Windows / Linux 上执行离线回归测试与前端构建。需要更新依赖时先修改 `requirements.txt`，再用 `uv pip compile crawler/requirements.txt --universal --python-version 3.12 --output-file crawler/requirements.lock` 重新生成锁文件并验证。
+
+### 生产访问边界
+
+`APP_ENV=production` 强制配置 `API_TOKEN`，并拒绝公网明文 HTTP API 请求。nginx 必须终止 HTTPS，并向后端传递真实来源和协议；仅信任 loopback 的代理头。首次安装自动生成令牌，用户从服务器环境文件复制至前端设置页，不应将令牌提交到仓库。
+
+HTTP 抓取只允许公网 HTTP/HTTPS 的 80/443 端口；每次跳转和 DNS 结果检查，实际套接字连接到已检查的 IP，响应最大 10MB。受保护抓取不支持转发代理；生产环境默认禁用没有独立网络隔离的 Playwright 动态抓取。需要这些高级能力时，应先部署隔离的抓取执行环境，不应直接放开网络限制。
+
+测试和预览可以设置 `CRAWLER_DATA_DIR` 指向独立数据目录、`CRAWLER_SKIP_DOTENV=1` 跳过本机密钥、`CRAWLER_START_PAUSED=1` 暂停自动任务。不要对真实库运行删除或故障注入测试。

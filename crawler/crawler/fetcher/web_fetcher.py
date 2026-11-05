@@ -4,6 +4,7 @@ import time
 from typing import Optional
 
 import httpx
+from crawler.fetcher.network_policy import public_client, safe_get
 
 from crawler.constants import DEFAULT_USER_AGENT
 from crawler.fetcher.base import BaseFetcher
@@ -14,16 +15,20 @@ from crawler.storage.models import Article, CrawlSource
 class WebFetcher(BaseFetcher):
     """抓取静态网页，返回原始 HTML 供 Parser 处理。"""
 
-    def __init__(self, timeout: int = 30, max_retries: int = 3,
-                 user_agent: str = DEFAULT_USER_AGENT,
-                 request_delay: float = 2.0,
-                 proxy_manager: Optional[ProxyManager] = None):
+    def __init__(
+        self,
+        timeout: int = 30,
+        max_retries: int = 3,
+        user_agent: str = DEFAULT_USER_AGENT,
+        request_delay: float = 2.0,
+        proxy_manager: Optional[ProxyManager] = None,
+    ):
         self.timeout = timeout
         self.max_retries = max_retries
         self.request_delay = request_delay
         self.proxy_manager = proxy_manager
         # 复用 Client 以获得连接池优势
-        self._client = httpx.Client(
+        self._client = public_client(
             timeout=timeout,
             follow_redirects=True,
             headers={"User-Agent": user_agent},
@@ -36,11 +41,11 @@ class WebFetcher(BaseFetcher):
             return self._client
         # 需要代理时创建独立的 Client
         if self._proxy_client is None:
-            self._proxy_client = httpx.Client(
+            self._proxy_client = public_client(
                 timeout=self.timeout,
                 follow_redirects=True,
                 headers=self._client.headers,
-                proxies={"all://": proxy},
+                proxy=proxy,
             )
         else:
             # 代理变化时更新（极简处理：大多数场景代理池用同一个入口）
@@ -55,8 +60,8 @@ class WebFetcher(BaseFetcher):
             Article(
                 source=source.name,
                 url=source.url,
-                title="",           # Parser 会提取
-                content_text="",    # Parser 会提取
+                title="",  # Parser 会提取
+                content_text="",  # Parser 会提取
                 content_html=html,
                 category=source.category,
             )
@@ -73,7 +78,7 @@ class WebFetcher(BaseFetcher):
                 time.sleep(self.request_delay)
             try:
                 client = self._get_client(proxy)
-                resp = client.get(url)
+                resp = safe_get(client, url)
                 resp.raise_for_status()
                 if proxy:
                     self.proxy_manager.report_success(proxy)
@@ -94,7 +99,7 @@ class WebFetcher(BaseFetcher):
                 last_exc = e
 
             if attempt < self.max_retries - 1:
-                time.sleep(2 ** attempt)  # 指数退避: 1s, 2s, 4s
+                time.sleep(2**attempt)  # 指数退避: 1s, 2s, 4s
 
         raise RuntimeError(f"抓取失败 ({self.max_retries} 次重试后): {last_exc}")
 

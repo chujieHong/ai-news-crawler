@@ -28,6 +28,7 @@ tar --exclude='__pycache__' --exclude='*/__pycache__' \
     --exclude='./.env' \
     --exclude='./data/crawler.db' --exclude='./data/crawler.db-wal' \
     --exclude='./data/crawler.db-shm' --exclude='./data/crawler.db-journal' \
+    --exclude='./data/scheduler.lock' \
     --exclude='./data/logs' --exclude='./data/metrics.json' --exclude='./data/state.json' \
     --exclude='./images' \
     -cf - . | (cd "$STAGE/crawler" && tar -xf -)

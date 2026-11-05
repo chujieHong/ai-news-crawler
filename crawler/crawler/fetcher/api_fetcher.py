@@ -11,6 +11,7 @@
 import logging
 import re
 import httpx
+from crawler.fetcher.network_policy import public_client, safe_get
 from datetime import datetime
 from typing import Optional
 
@@ -34,8 +35,12 @@ _BVID_URL_TEMPLATE = "https://www.bilibili.com/video/{bvid}"
 class ApiFetcher(BaseFetcher):
     """通用 JSON API 轮询器，适用于 HackerNews、B站、Dev.to 等 API。"""
 
-    def __init__(self, timeout: int = 30, proxy_manager: Optional[ProxyManager] = None,
-                 user_agent: str = DEFAULT_USER_AGENT):
+    def __init__(
+        self,
+        timeout: int = 30,
+        proxy_manager: Optional[ProxyManager] = None,
+        user_agent: str = DEFAULT_USER_AGENT,
+    ):
         self.timeout = timeout
         self.proxy_manager = proxy_manager
         self.user_agent = user_agent
@@ -44,8 +49,9 @@ class ApiFetcher(BaseFetcher):
     def _get_client(self) -> httpx.Client:
         """获取或创建共享的 httpx.Client（复用 Cookie 应对反爬）。"""
         if self._shared_client is None:
-            self._shared_client = httpx.Client(
-                timeout=self.timeout, follow_redirects=True,
+            self._shared_client = public_client(
+                timeout=self.timeout,
+                follow_redirects=True,
             )
         return self._shared_client
 
@@ -67,11 +73,13 @@ class ApiFetcher(BaseFetcher):
                 if isinstance(custom_headers, dict):
                     headers.update(custom_headers)
                 client = self._get_client()
-                client.get(warmup_url, headers=headers)
+                safe_get(client, warmup_url, headers=headers)
             except Exception:
                 pass  # 预热失败不影响主请求
 
         data = self._call_api(source.url, params)
+        if isinstance(data, dict) and data.get("code") not in (None, 0):
+            raise RuntimeError(f"上游 API 业务错误 code={data['code']}")
 
         # 支持嵌套路径提取: api_params.data_path = "data.result"
         data_path = params.get("data_path", "")
@@ -137,13 +145,12 @@ class ApiFetcher(BaseFetcher):
             resp = self._call_api(url, call_params)
         except Exception as e:
             logger.warning(f"相关推荐请求异常: aid={aid}: {e}")
-            return []
+            raise
 
         # B站业务错误走 HTTP 200 + code != 0（如 -412 风控），必须显式检查
         if not isinstance(resp, dict) or resp.get("code") != 0:
             code = resp.get("code") if isinstance(resp, dict) else resp
-            logger.warning(f"相关推荐接口错误: aid={aid}, code={code}")
-            return []
+            raise RuntimeError(f"相关推荐接口 code={code}")
 
         data = resp.get("data")
         if not isinstance(data, list):
@@ -183,13 +190,12 @@ class ApiFetcher(BaseFetcher):
             resp = self._call_api(url, call_params)
         except Exception as e:
             logger.warning(f"标签接口请求异常: aid={aid}: {e}")
-            return []
+            raise
 
         # B站业务错误走 HTTP 200 + code != 0（如 -412 风控），必须显式检查
         if not isinstance(resp, dict) or resp.get("code") != 0:
             code = resp.get("code") if isinstance(resp, dict) else resp
-            logger.warning(f"标签接口错误: aid={aid}, code={code}")
-            return []
+            raise RuntimeError(f"标签接口 code={code}")
 
         data = resp.get("data")
         if not isinstance(data, list):
@@ -217,16 +223,19 @@ class ApiFetcher(BaseFetcher):
         client = self._get_client()
         if proxy:
             # 用了代理需要单独 client（httpx 不支持动态切换代理）
-            with httpx.Client(
-                timeout=self.timeout, follow_redirects=True,
-                proxies={"all://": proxy},
+            with public_client(
+                timeout=self.timeout,
+                follow_redirects=True,
+                proxy=proxy,
             ) as pc:
-                resp = pc.get(url, headers=headers, params=params.get("query_params"))
+                resp = safe_get(
+                    pc, url, headers=headers, params=params.get("query_params")
+                )
                 resp.raise_for_status()
                 self.proxy_manager.report_success(proxy)
                 return resp.json()
 
-        resp = client.get(url, headers=headers, params=params.get("query_params"))
+        resp = safe_get(client, url, headers=headers, params=params.get("query_params"))
         resp.raise_for_status()
         return resp.json()
 
@@ -271,8 +280,9 @@ class ApiFetcher(BaseFetcher):
             out["favorite"] = favorite
         return out
 
-    def _parse_item(self, item: dict, source: CrawlSource,
-                    prefer_bvid: bool = False) -> Article | None:
+    def _parse_item(
+        self, item: dict, source: CrawlSource, prefer_bvid: bool = False
+    ) -> Article | None:
         """将 API 返回的 JSON 对象转换为 Article。
 
         Args:
@@ -284,8 +294,13 @@ class ApiFetcher(BaseFetcher):
                 导致与库里主链 URL 无法去重。
                 搜索源对象有 arcurl（优先级本就高于 short_link_v2），不受影响。
         """
-        title = (item.get("title") or item.get("name") or item.get("question")
-                 or item.get("video_title") or "")
+        title = (
+            item.get("title")
+            or item.get("name")
+            or item.get("question")
+            or item.get("video_title")
+            or ""
+        )
         if not title:
             return None
         title = self._strip_html(title).strip()
@@ -299,9 +314,15 @@ class ApiFetcher(BaseFetcher):
             else:
                 url = _BVID_URL_TEMPLATE.format(bvid=item.get("bvid", ""))
         else:
-            url = (item.get("url") or item.get("link") or item.get("html_url")
-                   or item.get("arcurl") or item.get("short_link")
-                   or item.get("short_link_v2") or "")
+            url = (
+                item.get("url")
+                or item.get("link")
+                or item.get("html_url")
+                or item.get("arcurl")
+                or item.get("short_link")
+                or item.get("short_link_v2")
+                or ""
+            )
         # B站 bvid 构造完整链接
         if not url and item.get("bvid"):
             url = _BVID_URL_TEMPLATE.format(bvid=item["bvid"])
@@ -311,6 +332,7 @@ class ApiFetcher(BaseFetcher):
                 url = "https:" + url
             elif url.startswith("/"):
                 from urllib.parse import urlparse
+
                 base = urlparse(source.url)
                 url = f"{base.scheme}://{base.netloc}{url}"
 
@@ -320,8 +342,14 @@ class ApiFetcher(BaseFetcher):
             logger.warning(f"{source.name}: API 条目缺少 URL，跳过: {title[:40]}")
             return None
 
-        content = (item.get("text") or item.get("body") or item.get("description")
-                   or item.get("desc") or item.get("content") or "")
+        content = (
+            item.get("text")
+            or item.get("body")
+            or item.get("description")
+            or item.get("desc")
+            or item.get("content")
+            or ""
+        )
         content = self._strip_html(str(content))
 
         # 提取标签（B站等平台返回的 tag 字段，逗号分隔）
@@ -332,12 +360,25 @@ class ApiFetcher(BaseFetcher):
             if tags:
                 content = f"{content}\n标签: {', '.join(tags)}"
 
-        author = (item.get("by") or item.get("user") or item.get("author")
-                  or item.get("owner", {}).get("name") or None)
+        author = (
+            item.get("by")
+            or item.get("user")
+            or item.get("author")
+            or item.get("owner", {}).get("name")
+            or None
+        )
 
         published = None
-        for key in ("time", "created_at", "created", "published_at",
-                    "date", "pubdate", "ctime", "uploadtime"):
+        for key in (
+            "time",
+            "created_at",
+            "created",
+            "published_at",
+            "date",
+            "pubdate",
+            "ctime",
+            "uploadtime",
+        ):
             val = item.get(key)
             if val:
                 try:
@@ -358,4 +399,7 @@ class ApiFetcher(BaseFetcher):
             content_text=content,
             category=source.category,
             stats=self._extract_stats(item) or None,
+            content_kind="video" if "bilibili.com/video/" in url else "text",
+            thumbnail=str(item.get("pic") or item.get("cover") or ""),
+            duration=str(item.get("duration") or ""),
         )

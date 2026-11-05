@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Optional
 
 from crawler.storage.database import close_connection, get_connection
-from crawler.storage.models import Article, ArticleStatus, Digest
+from crawler.storage.models import Article, ArticleStatus, CrawlRun, Digest, RunStatus
 
 
 class ArticleRepository:
@@ -33,39 +33,135 @@ class ArticleRepository:
         close_connection()
 
     def save(self, article: Article) -> int:
-        """保存文章，重复 URL 则更新。"""
-        self.conn.execute(
-            """INSERT INTO articles
-               (source, url, title, author, published, content_text, content_html,
-                category, status, fingerprint, language)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-               ON CONFLICT(url) DO UPDATE SET
-               status = CASE WHEN articles.status = 'new' THEN 'new' ELSE articles.status END,
-               fetched_at = CURRENT_TIMESTAMP""",
-            (
-                article.source, article.url, article.title, article.author,
-                article.published, article.content_text, article.content_html,
-                article.category, article.status.value, article.fingerprint,
-                article.language,
-            ),
-        )
-        self.conn.commit()
+        """Persist the candidate once; repeated fetches never change first-seen time."""
+        from crawler.filter.deduplicator import Deduplicator
+
+        fp = Deduplicator._compute_simhash(article.content_text)
+        article.fingerprint = f"{fp:016x}" if fp is not None else ""
+        try:
+            self.conn.execute(
+                """INSERT INTO articles
+                (source,url,title,author,published,content_text,content_html,category,status,
+                 fingerprint,language,content_kind,thumbnail,duration,stats,processing_state,
+                 summary_status)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(url) DO NOTHING""",
+                (
+                    article.source,
+                    article.url,
+                    article.title,
+                    article.author,
+                    article.published,
+                    article.content_text,
+                    article.content_html,
+                    article.category,
+                    article.status.value,
+                    article.fingerprint,
+                    article.language,
+                    article.content_kind,
+                    article.thumbnail,
+                    article.duration,
+                    json.dumps(article.stats or {}),
+                    article.processing_state,
+                    article.summary_status,
+                ),
+            )
+            self.conn.commit()
+        except Exception:
+            self.conn.rollback()
+            raise
         return self.conn.execute(
-            "SELECT id FROM articles WHERE url = ?", (article.url,)
+            "SELECT id FROM articles WHERE url=?", (article.url,)
         ).fetchone()[0]
 
-    def update_summary(self, article_id: int, summary: str, keywords: list[str],
-                       relevance_score: float, status: str = "summarized"):
+    def get_retryable(self, source: str, limit: int = 50) -> list[Article]:
+        rows = self.conn.execute(
+            """SELECT * FROM articles WHERE source=? AND processing_attempts < 3
+            AND (processing_state IN ('pending','failed')
+                 OR (processing_state='accepted' AND summary_status='failed'))
+            AND (retry_at IS NULL OR retry_at <= CURRENT_TIMESTAMP)
+            ORDER BY fetched_at,id LIMIT ?""",
+            (source, limit),
+        ).fetchall()
+        return [self._row_to_article(row) for row in rows]
+
+    def finish_processing(
+        self, article: Article, error: str = "", rejected: bool = False
+    ):
+        state = "failed" if error else "rejected" if rejected else "accepted"
+        retry = bool(error or article.summary_status == "failed")
+        with self.conn:
+            self.conn.execute(
+                """UPDATE articles SET summary=?,summary_status=?,summary_error=?,
+                relevance_score=?,keywords=?,status=?,processing_state=?,processing_error=?,
+                processing_attempts=processing_attempts+1,
+                retry_at=CASE WHEN ? THEN datetime('now','+5 minutes') ELSE NULL END WHERE id=?""",
+                (
+                    article.summary or "",
+                    article.summary_status,
+                    article.summary_error[:500],
+                    article.relevance_score,
+                    json.dumps(article.keywords, ensure_ascii=False),
+                    "summarized" if article.summary_status == "ready" else "new",
+                    state,
+                    error[:500],
+                    int(retry),
+                    article.id,
+                ),
+            )
+        article.processing_state = state
+
+    def retry_processing(self, article_id: int) -> bool:
+        with self.conn:
+            return (
+                self.conn.execute(
+                    """UPDATE articles SET processing_attempts=0,retry_at=NULL,
+                summary_status='pending',processing_state='pending',processing_error=''
+                WHERE id=?""",
+                    (article_id,),
+                ).rowcount
+                > 0
+            )
+
+    def set_preferences(self, article_id: int, changes: dict) -> bool:
+        allowed = {"is_saved", "is_read", "feedback"}
+        if not changes or not set(changes).issubset(allowed):
+            raise ValueError("无效的阅读偏好字段")
+        assignments = ",".join(f"{key}=?" for key in changes)
+        with self.conn:
+            return (
+                self.conn.execute(
+                    f"UPDATE articles SET {assignments} WHERE id=?",
+                    [*changes.values(), article_id],
+                ).rowcount
+                > 0
+            )
+
+    def update_summary(
+        self,
+        article_id: int,
+        summary: str,
+        keywords: list[str],
+        relevance_score: float,
+        status: str = "summarized",
+    ):
         """更新文章摘要、关键词、相关性评分。"""
         self.conn.execute(
-            """UPDATE articles SET summary = ?, keywords = ?, relevance_score = ?, status = ?
+            """UPDATE articles SET summary = ?, keywords = ?, relevance_score = ?, status = ?, summary_status='ready', processing_state='accepted'
                WHERE id = ?""",
-            (summary, json.dumps(keywords, ensure_ascii=False), relevance_score, status, article_id),
+            (
+                summary,
+                json.dumps(keywords, ensure_ascii=False),
+                relevance_score,
+                status,
+                article_id,
+            ),
         )
         self.conn.commit()
 
     def update_status(self, article_id: int, status: str):
-        self.conn.execute("UPDATE articles SET status = ? WHERE id = ?", (status, article_id))
+        self.conn.execute(
+            "UPDATE articles SET status = ? WHERE id = ?", (status, article_id)
+        )
         self.conn.commit()
 
     def get_by_url(self, url: str) -> Optional[Article]:
@@ -92,33 +188,31 @@ class ArticleRepository:
 
     # ---- 删除操作 ----
 
+    def _delete_where(self, where: str, params: tuple | list) -> int:
+        # Remove only associations; digest summaries/history remain intact.
+        with self.conn:
+            self.conn.execute(
+                f"DELETE FROM digest_articles WHERE article_id IN (SELECT id FROM articles WHERE {where})",
+                params,
+            )
+            return self.conn.execute(
+                f"DELETE FROM articles WHERE {where}", params
+            ).rowcount
+
     def delete_by_id(self, article_id: int) -> bool:
-        """删除单篇文章，返回是否成功。FTS 索引由触发器自动同步。"""
-        cursor = self.conn.execute("DELETE FROM articles WHERE id = ?", (article_id,))
-        self.conn.commit()
-        return cursor.rowcount > 0
+        return self._delete_where("id=?", (article_id,)) > 0
 
     def delete_by_ids(self, ids: list[int]) -> int:
-        """批量删除文章，返回删除数量。"""
         if not ids:
             return 0
-        placeholders = ",".join("?" * len(ids))
-        cursor = self.conn.execute(
-            f"DELETE FROM articles WHERE id IN ({placeholders})", ids
-        )
-        self.conn.commit()
-        return cursor.rowcount
+        return self._delete_where("id IN (" + ",".join("?" for _ in ids) + ")", ids)
 
     def delete_by_topic(self, topic: str) -> int:
-        """删除匹配某个主题词的全部文章（title / keywords / content_text LIKE）。"""
         pattern = f"%{topic}%"
-        cursor = self.conn.execute(
-            """DELETE FROM articles
-               WHERE title LIKE ? OR keywords LIKE ? OR content_text LIKE ?""",
+        return self._delete_where(
+            "(title LIKE ? OR keywords LIKE ? OR content_text LIKE ?)",
             (pattern, pattern, pattern),
         )
-        self.conn.commit()
-        return cursor.rowcount
 
     # ---- 搜索 ----
 
@@ -173,6 +267,7 @@ class ArticleRepository:
         FTS5 中双引号内的内容被视为字面量，不受特殊语法干扰。
         """
         import re
+
         # 提取所有单词（中文字符 + 字母数字）
         words = re.findall(r"[一-鿿]|[A-Za-z0-9]+", query)
         if not words:
@@ -185,7 +280,7 @@ class ArticleRepository:
         """获取最近 N 小时的文章。"""
         rows = self.conn.execute(
             """SELECT * FROM articles
-               WHERE fetched_at >= datetime('now', ?)
+               WHERE processing_state='accepted' AND fetched_at >= datetime('now', ?)
                ORDER BY published DESC NULLS LAST, fetched_at DESC
                LIMIT ?""",
             (f"-{hours} hours", limit),
@@ -200,7 +295,7 @@ class ArticleRepository:
         """
         rows = self.conn.execute(
             """SELECT * FROM articles
-               WHERE fetched_at >= ?
+               WHERE processing_state='accepted' AND fetched_at >= ?
                ORDER BY published DESC NULLS LAST, fetched_at DESC
                LIMIT ?""",
             (since, limit),
@@ -228,121 +323,109 @@ class ArticleRepository:
             pattern = f"%{topic}%"
             row = self.conn.execute(
                 """SELECT COUNT(*) FROM articles
-                   WHERE title LIKE ? OR keywords LIKE ? OR content_text LIKE ?""",
+                   WHERE processing_state='accepted' AND (title LIKE ? OR keywords LIKE ? OR content_text LIKE ?)""",
                 (pattern, pattern, pattern),
             ).fetchone()
             counts[topic] = row[0] if row else 0
         return counts
 
-    def list_articles(
-        self,
-        page: int = 1,
-        page_size: int = 20,
-        source: str = "",
-        category: str = "",
-        days: int = 0,
-        topic: str = "",
-    ) -> tuple[list[Article], int]:
-        """分页查询文章，支持按来源、分类、天数、主题词过滤。SQL 层分页。
-
-        Returns:
-            (articles, total_count)
-        """
-        conditions = []
+    @staticmethod
+    def _filters(source="", category="", days=0, topic="", view="all", prefix=""):
+        conditions = [
+            (
+                f"({prefix}processing_state IN ('pending','failed') OR ({prefix}processing_state='accepted' AND {prefix}summary_status='failed'))"
+                if view == "processing"
+                else f"{prefix}processing_state='accepted'"
+            )
+        ]
         params = []
-
-        if source:
-            conditions.append("source = ?")
-            params.append(source)
-        if category:
-            conditions.append("category = ?")
-            params.append(category)
-        if days and days > 0:
-            conditions.append("fetched_at >= datetime('now', ?)")
+        for key, value in (("source", source), ("category", category)):
+            if value:
+                conditions.append(f"{prefix}{key}=?")
+                params.append(value)
+        if days:
+            conditions.append(f"{prefix}fetched_at >= datetime('now', ?)")
             params.append(f"-{days} days")
         if topic:
-            pattern = f"%{topic}%"
             conditions.append(
-                "(title LIKE ? OR keywords LIKE ? OR content_text LIKE ?)"
+                f"({prefix}title LIKE ? OR {prefix}keywords LIKE ? OR {prefix}content_text LIKE ?)"
             )
-            params.extend([pattern, pattern, pattern])
+            params.extend([f"%{topic}%"] * 3)
+        if view == "hidden":
+            conditions.append(f"{prefix}feedback='not_interested'")
+        else:
+            conditions.append(f"{prefix}feedback != 'not_interested'")
+        if view == "saved":
+            conditions.append(f"{prefix}is_saved=1")
+        if view == "unread":
+            conditions.append(f"{prefix}is_read=0")
+        if view == "later":
+            conditions.append(f"{prefix}feedback='later'")
+        return conditions, params
 
-        where_clause, where_params = self._build_where_clause(conditions, params)
-
-        # 总数
+    def list_articles(
+        self, page=1, page_size=20, source="", category="", days=0, topic="", view="all"
+    ):
+        conditions, params = self._filters(source, category, days, topic, view)
+        where = " AND ".join(conditions)
         total = self.conn.execute(
-            f"SELECT COUNT(*) FROM articles {where_clause}", where_params
+            f"SELECT COUNT(*) FROM articles WHERE {where}", params
         ).fetchone()[0]
-
-        # 分页数据
-        offset = (page - 1) * page_size
         rows = self.conn.execute(
-            f"""SELECT * FROM articles {where_clause}
-               ORDER BY published DESC NULLS LAST, fetched_at DESC
-               LIMIT ? OFFSET ?""",
-            where_params + [page_size, offset],
+            f"""SELECT * FROM articles WHERE {where}
+            ORDER BY fetched_at DESC,id DESC LIMIT ? OFFSET ?""",
+            params + [page_size, (page - 1) * page_size],
         ).fetchall()
-
-        return [self._row_to_article(r) for r in rows], total
+        return [self._row_to_article(row) for row in rows], total
 
     def search_paginated(
-        self, query: str, page: int = 1, page_size: int = 20
-    ) -> tuple[list[Article], int]:
-        """分页全文搜索 — FTS5 优先，失败或零结果时回退 LIKE。
+        self, query, page=1, page_size=20, source="", topic="", view="all"
+    ):
+        import re
 
-        Returns:
-            (articles, total_count)
-        """
-        # 先尝试 FTS5
-        safe_query = self._sanitize_fts5_query(query)
+        conditions, params = self._filters(
+            source=source, topic=topic, view=view, prefix="a."
+        )
+        safe = self._sanitize_fts5_query(query)
         offset = (page - 1) * page_size
-
-        if safe_query and safe_query != '""':
+        if safe != '""' and not re.search(r"[\u4e00-\u9fff]", query):
             try:
-                total_row = self.conn.execute(
-                    """SELECT COUNT(*) FROM articles a
-                       JOIN articles_fts fts ON a.id = fts.rowid
-                       WHERE articles_fts MATCH ?""",
-                    (safe_query,),
-                ).fetchone()
-                total = total_row[0] if total_row else 0
-
-                if total > 0:
+                where = " AND ".join(conditions + ["articles_fts MATCH ?"])
+                table = "articles a JOIN articles_fts ON a.id=articles_fts.rowid"
+                total = self.conn.execute(
+                    f"SELECT COUNT(*) FROM {table} WHERE {where}", params + [safe]
+                ).fetchone()[0]
+                if total:
                     rows = self.conn.execute(
-                        """SELECT a.* FROM articles a
-                           JOIN articles_fts fts ON a.id = fts.rowid
-                           WHERE articles_fts MATCH ?
-                           ORDER BY rank LIMIT ? OFFSET ?""",
-                        (safe_query, page_size, offset),
+                        f"SELECT a.* FROM {table} WHERE {where} ORDER BY rank LIMIT ? OFFSET ?",
+                        params + [safe, page_size, offset],
                     ).fetchall()
-                    return [self._row_to_article(r) for r in rows], total
-            except Exception:
-                pass  # FTS5 失败 → 回退 LIKE
-
-        # FTS5 不可用 / 失败 / 零结果 → LIKE
-        like = f"%{query}%"
+                    return [self._row_to_article(row) for row in rows], total
+            except sqlite3.OperationalError:
+                pass
+        where = " AND ".join(
+            conditions
+            + [
+                "(a.title LIKE ? OR a.content_text LIKE ? OR (a.summary_status='ready' AND a.summary LIKE ?))"
+            ]
+        )
+        params.extend([f"%{query}%"] * 3)
         total = self.conn.execute(
-            """SELECT COUNT(*) FROM articles
-               WHERE title LIKE ? OR content_text LIKE ?""",
-            (like, like),
+            f"SELECT COUNT(*) FROM articles a WHERE {where}", params
         ).fetchone()[0]
         rows = self.conn.execute(
-            """SELECT * FROM articles
-               WHERE title LIKE ? OR content_text LIKE ?
-               ORDER BY fetched_at DESC LIMIT ? OFFSET ?""",
-            (like, like, page_size, offset),
+            f"SELECT a.* FROM articles a WHERE {where} ORDER BY a.fetched_at DESC,a.id DESC LIMIT ? OFFSET ?",
+            params + [page_size, offset],
         ).fetchall()
+        return [self._row_to_article(row) for row in rows], total
 
-        return [self._row_to_article(r) for r in rows], total
-
-    def get_all_urls_and_fingerprints(self) -> tuple[list[str], list[str]]:
-        """获取所有已存储的 URL 和指纹，用于初始化去重器。"""
+    def get_all_urls_and_fingerprints(self):
         rows = self.conn.execute(
-            "SELECT url, fingerprint FROM articles WHERE fingerprint != ''"
+            "SELECT url,CASE WHEN content_kind='text' THEN fingerprint ELSE '' END AS fingerprint FROM articles WHERE processing_state IN ('accepted','rejected')"
         ).fetchall()
-        urls = [r["url"] for r in rows]
-        fps = [r["fingerprint"] for r in rows]
-        return urls, fps
+        return [row["url"] for row in rows], [
+            row["fingerprint"] for row in rows if row["fingerprint"]
+        ]
 
     @staticmethod
     def _row_to_article(row: sqlite3.Row) -> Article:
@@ -356,13 +439,26 @@ class ArticleRepository:
             fetched_at=row["fetched_at"],
             content_text=row["content_text"],
             content_html=row["content_html"],
-            summary=row["summary"],
+            summary=row["summary"] if row["summary_status"] == "ready" else None,
             keywords=json.loads(row["keywords"]) if row["keywords"] else [],
             relevance_score=row["relevance_score"],
             category=row["category"],
             status=ArticleStatus(row["status"]) if row["status"] else ArticleStatus.NEW,
             fingerprint=row["fingerprint"] or "",
             language=row["language"] or "zh",
+            content_kind=row["content_kind"],
+            thumbnail=row["thumbnail"],
+            duration=row["duration"],
+            stats=json.loads(row["stats"] or "{}"),
+            summary_status=row["summary_status"],
+            summary_error=row["summary_error"],
+            processing_state=row["processing_state"],
+            processing_error=row["processing_error"],
+            processing_attempts=row["processing_attempts"],
+            retry_at=row["retry_at"],
+            is_read=bool(row["is_read"]),
+            is_saved=bool(row["is_saved"]),
+            feedback=row["feedback"],
         )
 
 
@@ -464,3 +560,192 @@ class SourceStateRepository:
             (source_name, error, error),
         )
         self.conn.commit()
+
+
+class CrawlRunsRepository:
+    """单轮抓取记录（健康面板地基）。
+
+    每轮抓取入口插入一行 status='running'，出口 UPDATE 填充 status /
+    articles_new / duration_ms / error_code 等。失败时同时调
+    SourceStateRepository.record_error 让源级累计也更新。
+    """
+
+    def __init__(self, conn: Optional[sqlite3.Connection] = None):
+        self._conn = conn
+        self._source_state_repo = SourceStateRepository(conn=conn)
+
+    @property
+    def conn(self) -> sqlite3.Connection:
+        if self._conn is not None:
+            return self._conn
+        return get_connection()
+
+    def close(self):
+        if self._conn is not None:
+            try:
+                self._conn.close()
+            except Exception:
+                pass
+            self._conn = None
+            return
+        close_connection()
+        # 不关 source_state_repo — 共享线程本地连接
+
+    def start_run(self, source_name: str, trigger: str = "scheduled") -> int:
+        """插入一行 running 记录，返回 run_id。"""
+        cursor = self.conn.execute(
+            """INSERT INTO crawl_runs (source_name, started_at, status, trigger)
+               VALUES (?, CURRENT_TIMESTAMP, ?, ?)""",
+            (source_name, RunStatus.RUNNING.value, trigger),
+        )
+        self.conn.commit()
+        return cursor.lastrowid
+
+    def finish_success(
+        self,
+        run_id: int,
+        articles_new: int,
+        articles_dup: int = 0,
+        duration_ms: int = 0,
+    ) -> None:
+        """成功检查但零新增也是 success；partial 专用于部分失败。"""
+        status = RunStatus.SUCCESS
+        self.conn.execute(
+            """UPDATE crawl_runs
+               SET finished_at = CURRENT_TIMESTAMP,
+                   status = ?,
+                   articles_new = ?,
+                   articles_dup = ?,
+                   duration_ms = ?
+               WHERE id = ?""",
+            (status.value, articles_new, articles_dup, duration_ms, run_id),
+        )
+        self.conn.commit()
+
+    def finish_failed(
+        self,
+        run_id: int,
+        error_code: str,
+        error_message: str,
+        duration_ms: int = 0,
+        source_name: Optional[str] = None,
+    ) -> None:
+        """标记轮次失败：写错误码 + 错误信息 + 同步累加 source_states.error_count。"""
+        truncated = (error_message or "")[:500]
+        self.conn.execute(
+            """UPDATE crawl_runs
+               SET finished_at = CURRENT_TIMESTAMP,
+                   status = ?,
+                   error_code = ?,
+                   error_message = ?,
+                   duration_ms = ?
+               WHERE id = ?""",
+            (RunStatus.FAILED.value, error_code, truncated, duration_ms, run_id),
+        )
+        # 同步更新 source_states（之前完全没用上的字段）
+        if source_name:
+            try:
+                self._source_state_repo.record_error(
+                    source_name, f"[{error_code}] {truncated}"
+                )
+            except Exception:
+                # source_states 写失败不影响主流程
+                pass
+        self.conn.commit()
+
+    def get_recent(
+        self,
+        source_name: Optional[str] = None,
+        hours: int = 24,
+        limit: int = 200,
+    ) -> list[CrawlRun]:
+        """最近 N 小时的抓取记录，可按源过滤。"""
+        if source_name:
+            rows = self.conn.execute(
+                """SELECT * FROM crawl_runs
+                   WHERE source_name = ?
+                     AND started_at >= datetime('now', ?)
+                   ORDER BY started_at DESC
+                   LIMIT ?""",
+                (source_name, f"-{hours} hours", limit),
+            ).fetchall()
+        else:
+            rows = self.conn.execute(
+                """SELECT * FROM crawl_runs
+                   WHERE started_at >= datetime('now', ?)
+                   ORDER BY started_at DESC
+                   LIMIT ?""",
+                (f"-{hours} hours", limit),
+            ).fetchall()
+        return [self._row_to_run(r) for r in rows]
+
+    def get_last_run(self, source_name: str) -> Optional[CrawlRun]:
+        """某源最近一次抓取（任何状态）。"""
+        row = self.conn.execute(
+            """SELECT * FROM crawl_runs
+               WHERE source_name = ?
+               ORDER BY started_at DESC LIMIT 1""",
+            (source_name,),
+        ).fetchone()
+        return self._row_to_run(row) if row else None
+
+    def get_summary_per_source(self, hours: int = 24) -> dict[str, dict]:
+        """按源聚合 24h 内统计：{name: {runs, success, failed, partial, articles_new, avg_duration_ms}}。"""
+        rows = self.conn.execute(
+            """SELECT
+                 source_name,
+                 COUNT(*) AS runs,
+                 SUM(CASE WHEN status = 'success' THEN 1 ELSE 0 END) AS success,
+                 SUM(CASE WHEN status = 'failed'  THEN 1 ELSE 0 END) AS failed,
+                 SUM(CASE WHEN status = 'partial' THEN 1 ELSE 0 END) AS partial,
+                 COALESCE(SUM(articles_new), 0) AS articles_new,
+                 COALESCE(AVG(duration_ms), 0) AS avg_duration_ms
+               FROM crawl_runs
+               WHERE started_at >= datetime('now', ?)
+               GROUP BY source_name""",
+            (f"-{hours} hours",),
+        ).fetchall()
+        return {
+            r["source_name"]: {
+                "runs": r["runs"],
+                "success": r["success"],
+                "failed": r["failed"],
+                "partial": r["partial"],
+                "articles_new": r["articles_new"],
+                "avg_duration_ms": round(r["avg_duration_ms"] or 0, 1),
+            }
+            for r in rows
+        }
+
+    def get_hourly_aggregate(self, hours: int = 24) -> list[dict]:
+        """跨源小时聚合（用于趋势图）。"""
+        rows = self.conn.execute(
+            """SELECT
+                 strftime('%Y-%m-%dT%H:00:00', started_at) AS hour,
+                 COUNT(*) AS requests,
+                 SUM(CASE WHEN status = 'success' THEN 1 ELSE 0 END) AS success,
+                 SUM(CASE WHEN status = 'failed'  THEN 1 ELSE 0 END) AS failed,
+                 COALESCE(SUM(articles_new), 0) AS articles
+               FROM crawl_runs
+               WHERE started_at >= datetime('now', ?)
+               GROUP BY hour
+               ORDER BY hour""",
+            (f"-{hours} hours",),
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+    @staticmethod
+    def _row_to_run(row: sqlite3.Row) -> CrawlRun:
+        return CrawlRun(
+            id=row["id"],
+            source_name=row["source_name"],
+            started_at=row["started_at"],
+            finished_at=row["finished_at"],
+            status=RunStatus(row["status"]) if row["status"] else RunStatus.RUNNING,
+            articles_new=row["articles_new"] or 0,
+            articles_dup=row["articles_dup"] or 0,
+            error_code=row["error_code"],
+            error_message=row["error_message"],
+            duration_ms=row["duration_ms"],
+            trigger=row["trigger"] or "scheduled",
+        )

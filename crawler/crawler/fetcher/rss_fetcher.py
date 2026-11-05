@@ -5,6 +5,7 @@ from typing import Optional
 
 import feedparser
 import httpx
+from crawler.fetcher.network_policy import public_client, safe_get
 from bs4 import BeautifulSoup
 
 from crawler.constants import DEFAULT_USER_AGENT
@@ -19,18 +20,24 @@ class RssFetcher(BaseFetcher):
     def __init__(self, timeout: int = 30, proxy_manager: Optional[ProxyManager] = None):
         self.timeout = timeout
         self.proxy_manager = proxy_manager
-        self._http = httpx.Client(timeout=timeout, follow_redirects=True,
-                                   headers={"User-Agent": DEFAULT_USER_AGENT})
+        self._http = public_client(
+            timeout=timeout,
+            follow_redirects=True,
+            headers={"User-Agent": DEFAULT_USER_AGENT},
+        )
 
     def fetch(self, source: CrawlSource) -> list[Article]:
         try:
             proxy = self.proxy_manager.get_proxy() if self.proxy_manager else None
             if proxy:
-                resp = httpx.get(source.url, headers={"User-Agent": DEFAULT_USER_AGENT},
-                                 timeout=self.timeout, follow_redirects=True,
-                                 proxies={"all://": proxy})
+                with public_client(timeout=self.timeout, proxy=proxy) as proxy_client:
+                    resp = safe_get(
+                        proxy_client,
+                        source.url,
+                        headers={"User-Agent": DEFAULT_USER_AGENT},
+                    )
             else:
-                resp = self._http.get(source.url)
+                resp = safe_get(self._http, source.url)
             resp.raise_for_status()
             if proxy and self.proxy_manager:
                 self.proxy_manager.report_success(proxy)
@@ -102,6 +109,7 @@ class RssFetcher(BaseFetcher):
         except Exception:
             # BS4 失败时回退到简单正则
             import re
+
             text = re.sub(r"<[^>]+>", "", html)
             text = re.sub(r"\s+", " ", text)
             return text.strip()

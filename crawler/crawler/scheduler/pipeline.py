@@ -3,6 +3,8 @@
 import logging
 import re
 import time
+import threading
+from collections import defaultdict
 from datetime import datetime
 from typing import Optional
 
@@ -19,6 +21,7 @@ from crawler.llm.client import LLMClient
 from crawler.aggregator.summarizer import Summarizer
 from crawler.aggregator.digest_builder import DigestBuilder
 from crawler.aggregator.ranker import Ranker
+from crawler.monitor.error_classifier import classify
 from crawler.monitor.metrics import MetricsCollector
 from crawler.notifier.console_notifier import ConsoleNotifier
 from crawler.notifier.dingtalk_notifier import DingTalkNotifier
@@ -26,10 +29,15 @@ from crawler.notifier.telegram_notifier import TelegramNotifier
 from crawler.notifier.wechat_notifier import WeComNotifier, ServerChanNotifier
 from crawler.parser.html_parser import HtmlParser
 from crawler.storage.database import initialize_db
-from crawler.storage.models import Article, CrawlSource, SourceType
-from crawler.storage.repository import ArticleRepository, DigestRepository
+from crawler.storage.models import Article, CrawlSource, ErrorCode, SourceType
+from crawler.storage.repository import (
+    ArticleRepository,
+    CrawlRunsRepository,
+    DigestRepository,
+)
 
 logger = logging.getLogger(__name__)
+
 
 class _TagBudget:
     """B站标签接口调用预算（每源每轮 30 次，防风控）。
@@ -70,6 +78,8 @@ class CrawlPipeline:
 
     def __init__(self, config: Optional[Config] = None):
         self.config = config or Config.load()
+        self._source_locks = defaultdict(threading.Lock)
+        self._context = threading.local()
         self._init_components()
 
     def _init_components(self):
@@ -78,6 +88,7 @@ class CrawlPipeline:
         initialize_db()
         self.article_repo = ArticleRepository()
         self.digest_repo = DigestRepository()
+        self.runs_repo = CrawlRunsRepository()
 
         # 代理池
         c = self.config.crawler
@@ -94,27 +105,38 @@ class CrawlPipeline:
 
         # 监控指标
         mc = self.config.monitor
-        self.metrics = MetricsCollector(
-            file_path=str(mc.metrics_file) if mc.metrics_file else "./data/metrics.json",
-            retention_hours=mc.retention_hours,
-        ) if mc.enabled else None
+        self.metrics = (
+            MetricsCollector(
+                file_path=(
+                    str(mc.metrics_file) if mc.metrics_file else "./data/metrics.json"
+                ),
+                retention_hours=mc.retention_hours,
+            )
+            if mc.enabled
+            else None
+        )
 
         # 抓取器
         self.fetchers = {
             SourceType.RSS: RssFetcher(
-                timeout=c.timeout, proxy_manager=self.proxy_manager,
+                timeout=c.timeout,
+                proxy_manager=self.proxy_manager,
             ),
             SourceType.WEB: WebFetcher(
-                timeout=c.timeout, max_retries=c.max_retries,
+                timeout=c.timeout,
+                max_retries=c.max_retries,
                 user_agent=c.user_agent,
-                request_delay=c.request_delay, proxy_manager=self.proxy_manager,
+                request_delay=c.request_delay,
+                proxy_manager=self.proxy_manager,
             ),
             SourceType.DYNAMIC: DynamicFetcher(
-                timeout=c.timeout * 1000, proxy_manager=self.proxy_manager,
+                timeout=c.timeout * 1000,
+                proxy_manager=self.proxy_manager,
                 browser_proxy=c.proxy.browser_proxy if c.proxy.enabled else "",
             ),
             SourceType.API: ApiFetcher(
-                timeout=c.timeout, proxy_manager=self.proxy_manager,
+                timeout=c.timeout,
+                proxy_manager=self.proxy_manager,
                 user_agent=c.user_agent,
             ),
         }
@@ -172,15 +194,20 @@ class CrawlPipeline:
             try:
                 if channel.type == "console":
                     self.notifiers.append(ConsoleNotifier())
-                elif channel.type == "telegram" and hasattr(channel, 'bot_token'):
-                    self.notifiers.append(TelegramNotifier(channel.bot_token, channel.chat_id))
-                elif channel.type == "wechat_work" and hasattr(channel, 'webhook_url'):
+                elif channel.type == "telegram" and hasattr(channel, "bot_token"):
+                    self.notifiers.append(
+                        TelegramNotifier(channel.bot_token, channel.chat_id)
+                    )
+                elif channel.type == "wechat_work" and hasattr(channel, "webhook_url"):
                     self.notifiers.append(WeComNotifier(channel.webhook_url))
-                elif channel.type == "serverchan" and hasattr(channel, 'send_key'):
+                elif channel.type == "serverchan" and hasattr(channel, "send_key"):
                     self.notifiers.append(ServerChanNotifier(channel.send_key))
-                elif channel.type == "dingtalk" and hasattr(channel, 'webhook_url'):
-                    self.notifiers.append(DingTalkNotifier(channel.webhook_url,
-                                                          getattr(channel, 'secret', '')))
+                elif channel.type == "dingtalk" and hasattr(channel, "webhook_url"):
+                    self.notifiers.append(
+                        DingTalkNotifier(
+                            channel.webhook_url, getattr(channel, "secret", "")
+                        )
+                    )
             except Exception as e:
                 logger.warning(f"通知器初始化失败 ({channel.name}): {e}")
 
@@ -194,125 +221,158 @@ class CrawlPipeline:
         self.llm_filter.update_interests(topics)
         self.keyword_filter.update_patterns(topics=topics)
 
-    def run_source(self, source: CrawlSource) -> int:
-        """对单个数据源执行完整流水线。"""
-        logger.info(f"开始处理: {source.name} ({source.url})")
-
-        start_time = time.time()
-        articles_count = 0
-
-        # 1. 抓取
-        fetcher = self.fetchers.get(source.type)
-        if not fetcher:
-            logger.warning(f"不支持的源类型: {source.type}")
-            self._record_metrics(source.name, False, 0, error="不支持的源类型")
+    def run_source(self, source: CrawlSource, trigger: str = "scheduled") -> int:
+        # Shared by scheduled and manual runs; protects one source from overlapping work.
+        lock = self._source_locks[source.name]
+        if not lock.acquire(blocking=False):
+            logger.info("%s 已在抓取，跳过重复触发", source.name)
             return 0
-
+        started = time.monotonic()
+        run_id = None
+        self._context.warnings = []
+        counts = dict(
+            articles_fetched=0,
+            articles_filtered=0,
+            articles_rejected=0,
+            articles_pending=0,
+            summary_failed=0,
+        )
+        saved = []
+        duplicate_count = 0
+        errors = []
         try:
-            raw_articles = fetcher.fetch(source)
-        except Exception as e:
-            logger.error(f"抓取失败 {source.name}: {e}")
-            self._record_metrics(source.name, False, _elapsed_ms(start_time), error=str(e))
-            logger.debug("抓取失败 %s 详细", source.name, exc_info=True)
-            return 0
-
-        if not raw_articles:
-            logger.info(f"{source.name}: 无新内容")
-            self._record_metrics(source.name, True, _elapsed_ms(start_time))
-            return 0
-
-        # 2. 解析
-        if source.type == SourceType.WEB or source.type == SourceType.DYNAMIC:
+            run_id = self.runs_repo.start_run(source.name, trigger=trigger)
+            fetcher = self.fetchers.get(source.type)
+            if fetcher is None:
+                raise ValueError(f"不支持的源类型: {source.type}")
+            try:
+                raw = fetcher.fetch(source)
+            except Exception as exc:
+                raw = []
+                errors.append(exc)
             parsed = []
-            for raw in raw_articles:
-                if raw.content_html:
-                    # 列表页（有 article 选择器）→ 多篇提取
-                    # 单页（无 article 选择器）→ 单篇提取
-                    hp = HtmlParser(source.selectors or {})
-                    if source.selectors and source.selectors.get("article"):
-                        articles = hp.parse_list(raw.content_html, raw.url)
-                    else:
-                        articles = [hp.parse(raw.content_html, raw.url)]
-
-                    for article in articles:
+            for item in raw:
+                if (
+                    source.type in (SourceType.WEB, SourceType.DYNAMIC)
+                    and item.content_html
+                ):
+                    parser = HtmlParser(source.selectors or {})
+                    extracted = (
+                        parser.parse_list(item.content_html, item.url)
+                        if (source.selectors or {}).get("article")
+                        else [parser.parse(item.content_html, item.url)]
+                    )
+                    for article in extracted:
                         article.source = source.name
                         article.category = source.category
-                        parsed.append(article)
+                    parsed.extend(extracted)
                 else:
-                    parsed.append(raw)
-        else:
-            parsed = raw_articles
-
-        # 3. 去重 + 关键词过滤（B站源：标题/搜索tag 未命中时回退完整标签兜底）
-        tag_budget = self._make_tag_budget(source)
-        new_articles = []
-        for article in parsed:
-            if self.dedup.is_duplicate(article):
-                continue
-            if not self._is_acceptable(source, fetcher, tag_budget, article):
-                continue
-            if not self._filter_by_stats(source, article):
-                continue  # 热度指标不在配置区间 → 不收录
-            self.dedup.mark_seen(article)  # 只有最终通过才标记
-            new_articles.append(article)
-
-        if not new_articles:
-            logger.info(f"{source.name}: 过滤后无新增")
-            return 0
-
-        # 3.5 相关推荐扩展（仅 B站 API 源且配置了 related_api，深度固定 1 层）
-        new_articles = self._expand_related(source, fetcher, new_articles, tag_budget)
-
-        # 4. LLM 评分 + 摘要
-        processed = []
-        for article in new_articles[:self.config.filter.max_articles_per_run]:
-            # 相关度评分
-            try:
-                if self.llm.is_available():
-                    article.relevance_score = self.llm_filter.score(article)
-                    if article.relevance_score < self.config.filter.relevance_threshold:
-                        continue
-            except Exception as e:
-                logger.warning(f"LLM 评分失败: {e}")
-                article.relevance_score = 0.6
-
-            # 生成摘要
-            try:
-                article.summary = self.summarizer.summarize(article)
-            except Exception as e:
-                logger.warning(f"摘要生成失败: {e}")
-
-            processed.append(article)
-
-        # 4.5. 综合排序
-        if processed and self.source_weights:
-            processed = self.ranker.rank(processed, self.source_weights)
-
-        # 5. 存入数据库
-        saved_ids = []
-        for article in processed:
-            try:
-                article_id = self.article_repo.save(article)
-                article.id = article_id
-                saved_ids.append(article_id)
-                # 更新摘要和评分
-                if article.summary:
-                    self.article_repo.update_summary(
-                        article_id, article.summary, article.keywords,
-                        article.relevance_score or 0.5
+                    parsed.append(item)
+            counts["articles_fetched"] = len(parsed)
+            budget = self._make_tag_budget(source)
+            candidates = []
+            urls = set()
+            for article in parsed:
+                if (
+                    not article.url
+                    or article.url in urls
+                    or self.article_repo.get_by_url(article.url)
+                ):
+                    duplicate_count += 1
+                    continue
+                urls.add(article.url)
+                if self.dedup.is_duplicate(article):
+                    duplicate_count += 1
+                    continue
+                if not self._is_acceptable(
+                    source, fetcher, budget, article
+                ) or not self._filter_by_stats(source, article):
+                    counts["articles_filtered"] += 1
+                    continue
+                candidates.append(article)
+            candidates = self._expand_related(source, fetcher, candidates, budget)
+            # Persist ALL candidates. The processing cap never discards the remainder.
+            for article in candidates:
+                try:
+                    article.processing_state = "pending"
+                    self.article_repo.save(article)
+                except Exception as exc:
+                    errors.append(exc)
+            for article in self.article_repo.get_retryable(
+                source.name, self.config.filter.max_articles_per_run
+            ):
+                was_accepted = article.processing_state == "accepted"
+                try:
+                    if self.llm.is_available():
+                        article.relevance_score = self.llm_filter.score(article)
+                        if (
+                            article.relevance_score
+                            < self.config.filter.relevance_threshold
+                        ):
+                            self.article_repo.finish_processing(article, rejected=True)
+                            counts["articles_rejected"] += 1
+                            continue
+                    article.summary = self.summarizer.summarize(article)
+                    self.article_repo.finish_processing(article)
+                    if article.summary_status in ("failed", "invalid"):
+                        counts["summary_failed"] += 1
+                    self.dedup.mark_seen(article)
+                    if not was_accepted:
+                        saved.append(article)
+                except Exception as exc:
+                    errors.append(exc)
+                    self.article_repo.finish_processing(article, error=str(exc))
+            counts["articles_pending"] = self.article_repo.conn.execute(
+                "SELECT COUNT(*) FROM articles WHERE source=? AND processing_state IN ('pending','failed')",
+                (source.name,),
+            ).fetchone()[0]
+            errors.extend(self._context.warnings)
+            duration = int((time.monotonic() - started) * 1000)
+            if errors and not saved:
+                self.runs_repo.finish_failed(
+                    run_id, classify(errors[0]), str(errors[0]), duration, source.name
+                )
+            else:
+                self.runs_repo.finish_success(
+                    run_id, len(saved), duplicate_count, duration
+                )
+                if errors or counts["summary_failed"]:
+                    self.runs_repo.conn.execute(
+                        "UPDATE crawl_runs SET status='partial',error_code=?,error_message=? WHERE id=?",
+                        (
+                            classify(errors[0]) if errors else ErrorCode.LLM,
+                            (
+                                str(errors[0])[:500]
+                                if errors
+                                else "部分摘要未通过检查或生成失败"
+                            ),
+                            run_id,
+                        ),
                     )
-            except Exception as e:
-                logger.error(f"存储失败: {e}")
+            self.runs_repo.conn.execute(
+                "UPDATE crawl_runs SET articles_fetched=?,articles_filtered=?,articles_rejected=?,articles_pending=?,summary_failed=? WHERE id=?",
+                (*counts.values(), run_id),
+            )
+            self.runs_repo.conn.commit()
+            if self.config.notifications.default_mode == "realtime":
+                self._push_realtime(saved)
+            return len(saved)
+        except Exception as exc:
+            logger.exception("处理 %s 失败", source.name)
+            if run_id is not None:
+                self.runs_repo.finish_failed(
+                    run_id,
+                    classify(exc),
+                    str(exc),
+                    int((time.monotonic() - started) * 1000),
+                    source.name,
+                )
+            return 0
+        finally:
+            lock.release()
+            from crawler.storage.database import close_connection
 
-        logger.info(f"{source.name}: 完成 {len(saved_ids)}/{len(processed)} 篇")
-        articles_count = len(saved_ids)
-        self._record_metrics(source.name, True, _elapsed_ms(start_time), articles_count)
-
-        # 5.5 实时推送（config.notifications.default_mode = "realtime" 时逐篇推送）
-        if self.config.notifications.default_mode == "realtime":
-            self._push_realtime(processed)
-
-        return articles_count
+            close_connection()
 
     def _push_realtime(self, articles: list[Article]) -> None:
         """实时模式：对已入库文章逐篇推送（digest 模式不调用）。
@@ -329,9 +389,13 @@ class CrawlPipeline:
                 except Exception as e:
                     logger.warning(f"实时推送失败 ({notifier.get_name()}): {e}")
 
-    def _expand_related(self, source: CrawlSource, fetcher,
-                        new_articles: list[Article],
-                        budget: Optional[_TagBudget] = None) -> list[Article]:
+    def _expand_related(
+        self,
+        source: CrawlSource,
+        fetcher,
+        new_articles: list[Article],
+        budget: Optional[_TagBudget] = None,
+    ) -> list[Article]:
         """对命中主题词的视频扩展"相关推荐"（B站 archive/related 接口）。
 
         深度固定 1 层：只对列表页命中的父视频扩展一次，追加的相关文章
@@ -348,16 +412,20 @@ class CrawlPipeline:
         """
         params = source.api_params or {}
         # 启用条件：API 源 + 配置了 related_api + 抓取器是 ApiFetcher
-        if source.type != SourceType.API or not params.get("related_api") \
-                or not isinstance(fetcher, ApiFetcher):
+        if (
+            source.type != SourceType.API
+            or not params.get("related_api")
+            or not isinstance(fetcher, ApiFetcher)
+        ):
             return new_articles
 
         try:
             related_max = int(params.get("related_max", 20))
             parents_max = int(params.get("related_parents_max", 5))
             articles_max = int(params.get("related_articles_max", 20))
-            delay = float(params.get("related_delay",
-                                     self.config.crawler.request_delay))
+            delay = float(
+                params.get("related_delay", self.config.crawler.request_delay)
+            )
         except (TypeError, ValueError):
             logger.warning(f"{source.name}: related_* 配置值非法，跳过扩展")
             return new_articles
@@ -383,6 +451,7 @@ class CrawlPipeline:
                 related = fetcher.fetch_related(source, aid)
             except Exception as e:
                 # 单个父视频失败不影响主流程
+                self._context.warnings.append(e)
                 logger.warning(f"{source.name}: 相关推荐失败 aid={aid}: {e}")
                 continue
 
@@ -396,7 +465,8 @@ class CrawlPipeline:
                     continue  # ③ 标题未命中 → 回退标签兜底（共享预算）
                 if not self._filter_by_stats(source, r):
                     continue  # ③.5 热度指标不在配置区间 → 不收录
-                self.dedup.mark_seen(r)  # ④ 标记，防止后续重复
+                if r.url in {a.url for a in new_articles + added}:
+                    continue
                 if raid:
                     seen_aids.add(raid)
                 added.append(r)
@@ -432,8 +502,9 @@ class CrawlPipeline:
         except (TypeError, ValueError):
             return float(self.config.crawler.request_delay)
 
-    def _tags_pass(self, source: CrawlSource, fetcher, budget: _TagBudget,
-                   article: Article) -> bool:
+    def _tags_pass(
+        self, source: CrawlSource, fetcher, budget: _TagBudget, article: Article
+    ) -> bool:
         """调标签接口判断视频是否命中（预算 + 限流 + aid 提取）。
 
         - 视频无 aid（cheese 付费/b23 短链）→ 不耗预算直接 False
@@ -450,6 +521,7 @@ class CrawlPipeline:
         try:
             tags = fetcher.fetch_tags(source, aid)
         except Exception as e:
+            self._context.warnings.append(e)
             logger.warning(f"{source.name}: 标签请求异常 aid={aid}: {e}")
             return False
         if not tags:
@@ -471,8 +543,9 @@ class CrawlPipeline:
             return True
         stats = article.stats or {}
         for key, bounds in flt.items():
-            if key not in ("play", "like", "coin", "favorite") \
-                    or not isinstance(bounds, dict):
+            if key not in ("play", "like", "coin", "favorite") or not isinstance(
+                bounds, dict
+            ):
                 continue
             val = stats.get(key)
             if val is None:
@@ -488,8 +561,14 @@ class CrawlPipeline:
                 continue
         return True
 
-    def _is_acceptable(self, source: CrawlSource, fetcher, budget,
-                       article: Article, title_only: bool = False) -> bool:
+    def _is_acceptable(
+        self,
+        source: CrawlSource,
+        fetcher,
+        budget,
+        article: Article,
+        title_only: bool = False,
+    ) -> bool:
         """统一的"标题或标签含主题词"判断。
 
         - 快速通道（零预算）：列表页用 is_relevant（含搜索 API 自带 tag，
@@ -509,17 +588,28 @@ class CrawlPipeline:
             return False
         return self._tags_pass(source, fetcher, budget, article)
 
-    def run_all(self, source_list: Optional[list[CrawlSource]] = None) -> int:
-        """执行所有启用的数据源。"""
+    def run_all(
+        self,
+        source_list: Optional[list[CrawlSource]] = None,
+        trigger: str = "scheduled",
+    ) -> int:
+        """执行所有启用的数据源。
+
+        Args:
+            source_list: 自定义源列表；None 时读 data/sources.json
+            trigger: 触发方式，传递给每个 run_source
+        """
         if source_list is None:
             sources_data = load_sources()
-            source_list = [CrawlSource(**s) for s in sources_data if s.get("enabled", True)]
+            source_list = [
+                CrawlSource(**s) for s in sources_data if s.get("enabled", True)
+            ]
 
         total = 0
         for source in source_list:
             if not source.enabled:
                 continue
-            count = self.run_source(source)
+            count = self.run_source(source, trigger=trigger)
             total += count
 
         return total
@@ -575,14 +665,27 @@ class CrawlPipeline:
             self.digest_repo.close()
         except Exception:
             pass
+        try:
+            self.runs_repo.close()
+        except Exception:
+            pass
 
-    def _record_metrics(self, source: str, success: bool, latency_ms: float,
-                        articles_count: int = 0, error: str = ""):
+    def _record_metrics(
+        self,
+        source: str,
+        success: bool,
+        latency_ms: float,
+        articles_count: int = 0,
+        error: str = "",
+    ):
         """记录抓取指标。"""
         if self.metrics:
             self.metrics.record_request(
-                source=source, success=success, latency_ms=latency_ms,
-                articles_count=articles_count, error=error,
+                source=source,
+                success=success,
+                latency_ms=latency_ms,
+                articles_count=articles_count,
+                error=error,
             )
 
 

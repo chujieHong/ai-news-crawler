@@ -44,14 +44,14 @@ def crawl(source):
             if s.get("name") == source:
                 pipe = CrawlPipeline()
                 src = CrawlSource(**s)
-                count = pipe.run_source(src)
+                count = pipe.run_source(src, trigger="manual")
                 console.print(f"[green]完成:[/] {source} - {count} 篇")
                 return
         console.print(f"[red]未找到数据源:[/] {source}")
         return
 
     pipe = CrawlPipeline()
-    total = pipe.run_all()
+    total = pipe.run_all(trigger="manual")
     console.print(f"[green]全部完成![/] 共抓取 {total} 篇文章")
 
 

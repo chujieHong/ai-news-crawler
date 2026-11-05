@@ -92,7 +92,7 @@ sudo bash deploy.sh
 nano /opt/ainews/ainews.env
 ```
 
-把你本地 `crawler/.env` 里的 **`DEEPSEEK_API_KEY`** 值复制进去（`API_TOKEN` 留空即可），然后保存退出（`Ctrl+O` → 回车 → `Ctrl+X`），重启服务：
+把你本地 `crawler/.env` 里的 **`DEEPSEEK_API_KEY`** 值复制进去（保留自动生成的 `API_TOKEN`），然后保存退出（`Ctrl+O` → 回车 → `Ctrl+X`），重启服务：
 
 ```bash
 systemctl restart ainews
@@ -137,7 +137,7 @@ curl http://127.0.0.1:8001/api/v1/stats   # 后端自检
 | 爬虫抓不到 B站（-412） | 服务器 IP 是机房 IP，B站风控更严。把 `data/sources.json` 里 `related_delay`/`tags_delay` 调大，或加 `request_delay` |
 | 想加登录密码保护 | 见下方「可选：nginx 登录密码」 |
 
-## 可选：给站点加登录密码（Basic Auth）
+## 可选：额外添加 nginx Basic Auth
 
 一行命令生成密码文件（密码设为你的，例如 `hr123456`）：
 
@@ -154,3 +154,12 @@ htpasswd -c /etc/nginx/htpasswd ainews   # 会提示输入密码
 ```
 
 最后 `systemctl reload nginx`。之后访问站点需输入你设置的账号密码。
+
+
+## 当前生产要求
+
+部署前配置域名与 HTTPS。`APP_ENV=production` 不允许空 API_TOKEN，也不接受公网明文 API 请求。首次安装自动生成随机 API_TOKEN，已有环境文件不会被覆盖。在服务器环境文件中读取令牌后，填入前端“设置 → 访问令牌”。LLM Key 为可选项。
+
+部署会先停止服务并备份现有 data 目录，再覆盖代码；不会删除历史数据库。依赖使用 requirements.lock。`/healthz` 仅返回进程存活状态，可用于不携带凭据的基础检查；业务统计与健康面板仍要求鉴权。
+
+转发代理抓取及未隔离的生产动态抓取已禁用。新增内部数据源应通过独立隔离执行环境实现。

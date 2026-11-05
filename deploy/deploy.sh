@@ -27,20 +27,33 @@ echo ""
 echo "=== [1/6] 安装系统依赖 (nginx + python3-venv) ==="
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-apt-get install -y -qq python3-venv python3-pip nginx >/dev/null 2>&1
+apt-get install -y -qq python3-venv python3-pip nginx openssl >/dev/null 2>&1
 echo "✅ 系统依赖安装完成"
 
 # 2. 放置项目文件
 echo ""
 echo "=== [2/6] 复制项目文件到 $APP_DIR ==="
 mkdir -p "$APP_DIR/frontend"
-rm -rf "$APP_DIR/crawler" "$APP_DIR/frontend"/*
-cp -r "$BASE_DIR/crawler" "$APP_DIR/crawler"
+systemctl stop ainews 2>/dev/null || true
+if [ -d "$APP_DIR/crawler/data" ]; then
+  mkdir -p "$APP_DIR/backups"
+  cp -a "$APP_DIR/crawler/data" "$APP_DIR/backups/runtime-$(date +%Y%m%d-%H%M%S)"
+fi
+mkdir -p "$APP_DIR/crawler"
+cp -r "$BASE_DIR/crawler/." "$APP_DIR/crawler/"
 cp -r "$BASE_DIR/frontend/." "$APP_DIR/frontend/"
-if [ -f "$BASE_DIR/ainews.env.example" ]; then
+if [ ! -f "$APP_DIR/ainews.env" ] && [ -f "$BASE_DIR/ainews.env.example" ]; then
   cp "$BASE_DIR/ainews.env.example" "$APP_DIR/ainews.env"
 fi
-chmod -R a+rX "$APP_DIR"
+chmod -R a+rX "$APP_DIR/frontend"
+chmod 600 "$APP_DIR/ainews.env"
+if ! grep -q '^API_TOKEN=.' "$APP_DIR/ainews.env"; then
+  sed -i '/^API_TOKEN=/d' "$APP_DIR/ainews.env"
+  printf 'API_TOKEN=%s\n' "$(openssl rand -hex 32)" >> "$APP_DIR/ainews.env"
+fi
+if ! grep -q '^APP_ENV=' "$APP_DIR/ainews.env"; then
+  printf 'APP_ENV=production\n' >> "$APP_DIR/ainews.env"
+fi
 echo "✅ 文件复制完成"
 
 # 3. Python 虚拟环境 + 依赖
@@ -48,7 +61,7 @@ echo ""
 echo "=== [3/6] 安装 Python 依赖（几分钟，请耐心等待）==="
 python3 -m venv "$APP_DIR/venv"
 "$APP_DIR/venv/bin/pip" install --upgrade pip -q -i "$PYPI_MIRROR"
-"$APP_DIR/venv/bin/pip" install -r "$APP_DIR/crawler/requirements.txt" -q -i "$PYPI_MIRROR"
+"$APP_DIR/venv/bin/pip" install -r "$APP_DIR/crawler/requirements.lock" -q -i "$PYPI_MIRROR"
 echo "✅ Python 依赖安装完成"
 
 # 4. nginx 配置
@@ -75,8 +88,8 @@ echo ""
 echo "=== [6/6] 健康检查 ==="
 sleep 5
 echo "--- 服务状态: $(systemctl is-active ainews) ---"
-HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8001/api/v1/stats || echo "000")
-echo "后端 /api/v1/stats 状态码: $HTTP_CODE"
+HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8001/healthz || echo "000")
+echo "后端 /healthz 状态码: $HTTP_CODE"
 echo ""
 echo "--- 最近日志 ---"
 journalctl -u ainews --no-pager -n 15 2>/dev/null | tail -15 || true
@@ -96,6 +109,6 @@ echo "  前端访问:  http://$IP"
 echo "  后端测试:  http://$IP/api/v1/stats"
 echo ""
 echo "  ⚠️ 下一步必做："
-echo "     1) 编辑 /opt/ainews/ainews.env 填入 DEEPSEEK_API_KEY"
-echo "     2) systemctl restart ainews"
+echo "     1) 配置域名与 HTTPS；生产 API 拒绝公网明文访问"
+echo "     2) 将 /opt/ainews/ainews.env 中的 API_TOKEN 填入前端设置页"
 echo "=========================================="

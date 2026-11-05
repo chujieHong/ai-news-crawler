@@ -6,16 +6,18 @@ const api = axios.create({
 })
 
 // 可选：从 localStorage 读取 token
-const token = localStorage.getItem('api_token')
+const token = sessionStorage.getItem('api_token') || localStorage.getItem('api_token')
 if (token) {
   api.defaults.headers.common['Authorization'] = `Bearer ${token}`
 }
 
 export function setToken(token) {
   if (token) {
-    localStorage.setItem('api_token', token)
+    sessionStorage.setItem('api_token', token)
+    localStorage.removeItem('api_token')
     api.defaults.headers.common['Authorization'] = `Bearer ${token}`
   } else {
+    sessionStorage.removeItem('api_token')
     localStorage.removeItem('api_token')
     delete api.defaults.headers.common['Authorization']
   }
@@ -28,6 +30,18 @@ export function getArticles(params = {}) {
 
 export function getArticle(id) {
   return api.get(`/articles/${id}`)
+}
+
+export function updateReading(id, changes) {
+  return api.put(`/articles/${id}/preferences`, changes)
+}
+
+export function retryArticle(id) {
+  return api.post(`/articles/${id}/retry`)
+}
+
+export function getHealth() {
+  return api.get('/health')
 }
 
 export function searchArticles(q, params = {}) {

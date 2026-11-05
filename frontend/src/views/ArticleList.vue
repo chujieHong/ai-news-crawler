@@ -1,625 +1,374 @@
 <script setup>
-import { ref, computed, onMounted, watch, nextTick } from 'vue'
-import { useRouter, useRoute } from 'vue-router'
-import { getArticles, searchArticles, getSources, getArticleTopics,
-         batchDeleteArticles, deleteArticlesByTopic } from '../api/index.js'
-
-const router = useRouter()
+import { ref, computed, watch, onMounted } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import {
+  getArticles,
+  searchArticles,
+  getSources,
+  getArticleTopics,
+  batchDeleteArticles,
+  deleteArticlesByTopic,
+} from '../api/index.js'
+import Icon from '../components/Icon.vue'
+import ReadingActions from '../components/ReadingActions.vue'
+import VideoMeta from '../components/VideoMeta.vue'
+import StatePanel from '../components/StatePanel.vue'
+import { formatDate, formatNumber, hostname, errorMessage } from '../utils/format.js'
 const route = useRoute()
-
-const articles = ref([])
-const total = ref(0)
-const page = ref(parseInt(route.query.page) || 1)
-const pageSize = 20
-const loading = ref(false)
-const query = ref(route.query.q || '')
-const sourceFilter = ref(route.query.source || '')
-const sources = ref([])
-
-// 侧边栏状态
-const topicGroups = ref([])
-const selectedTopic = ref(route.query.topic || '')
-const sidebarCollapsed = ref(false)
+const router = useRouter()
+const articles = ref([]),
+  total = ref(0),
+  sources = ref([]),
+  topicGroups = ref([])
+const query = ref(''),
+  loading = ref(true),
+  error = ref(''),
+  metadataError = ref('')
+const sidebarCollapsed = ref(true),
+  deleteMode = ref(false),
+  deleting = ref(false)
+const checkedIds = ref(new Set()),
+  checkedTopics = ref(new Set())
+const page = computed(() => Math.max(1, Number.parseInt(route.query.page) || 1))
+const searchTerm = computed(() => String(route.query.q || '').trim())
+const selectedTopic = computed(() => String(route.query.topic || ''))
+const sourceFilter = computed(() => String(route.query.source || ''))
+const readingView = computed(() => String(route.query.view || 'all'))
+const totalPages = computed(() => Math.ceil(total.value / 20))
+const totalChecked = computed(() => checkedIds.value.size + checkedTopics.value.size)
 const groupRefs = {}
-
-// 删除模式状态
-const deleteMode = ref(false)
-const checkedIds = ref(new Set())
-const checkedTopics = ref(new Set())
-const deleting = ref(false)
-
-const availableLetters = computed(() =>
-  topicGroups.value.map(g => g.letter)
-)
-
-onMounted(async () => {
-  await Promise.all([
-    loadSources(),
-    loadTopicGroups(),
-  ])
-  // 从 URL 恢复主题筛选
-  if (route.query.topic) {
-    selectedTopic.value = route.query.topic
-  }
-  if (route.query.q) {
-    await doSearch()
-  } else {
-    await loadArticles()
-  }
-})
-
-watch(page, () => {
-  if (query.value) doSearch()
-  else loadArticles()
-})
-
-async function loadSources() {
-  try {
-    const res = await getSources()
-    sources.value = res.data.sources || []
-  } catch (_) {}
+let requestId = 0
+async function loadMetadata() {
+  metadataError.value = ''
+  const results = await Promise.allSettled([getSources(), getArticleTopics()])
+  if (results[0].status === 'fulfilled') sources.value = results[0].value.data.sources || []
+  if (results[1].status === 'fulfilled') topicGroups.value = results[1].value.data.groups || []
+  if (results.some((result) => result.status === 'rejected'))
+    metadataError.value = '部分筛选项加载失败。'
 }
-
-async function loadTopicGroups() {
-  try {
-    const res = await getArticleTopics()
-    topicGroups.value = res.data.groups || []
-  } catch (_) {
-    topicGroups.value = []
-  }
-}
-
 async function loadArticles() {
+  const id = ++requestId
   loading.value = true
+  error.value = ''
   try {
-    const params = { page: page.value, page_size: pageSize }
-    if (sourceFilter.value) params.source = sourceFilter.value
-    if (selectedTopic.value) params.topic = selectedTopic.value
-    const res = await getArticles(params)
+    const params = {
+      page: page.value,
+      page_size: 20,
+      source: sourceFilter.value || undefined,
+      topic: selectedTopic.value || undefined,
+      view: readingView.value,
+    }
+    const res = searchTerm.value
+      ? await searchArticles(searchTerm.value, params)
+      : await getArticles({
+          ...params,
+          source: sourceFilter.value || undefined,
+          topic: selectedTopic.value || undefined,
+        })
+    if (id !== requestId) return
     articles.value = res.data.items || []
     total.value = res.data.total || 0
   } catch (e) {
-    console.error(e)
+    if (id === requestId) error.value = errorMessage(e)
   } finally {
-    loading.value = false
+    if (id === requestId) loading.value = false
   }
 }
-
-async function doSearch() {
-  loading.value = true
-  try {
-    const params = { page: page.value, page_size: pageSize }
-    if (sourceFilter.value) params.source = sourceFilter.value
-    const res = query.value.trim()
-      ? await searchArticles(query.value, params)
-      : await getArticles(params)
-    articles.value = res.data.items || []
-    total.value = res.data.total || 0
-  } catch (e) {
-    console.error(e)
-  } finally {
-    loading.value = false
-  }
+watch(
+  () => route.query,
+  () => {
+    query.value = searchTerm.value
+    checkedIds.value = new Set()
+    loadArticles()
+  },
+  { immediate: true },
+)
+onMounted(loadMetadata)
+function setFilters(changes) {
+  const next = { ...route.query, ...changes }
+  delete next.page
+  for (const key of Object.keys(next))
+    if (!next[key] || (key === 'view' && next[key] === 'all')) delete next[key]
+  router.push({ path: '/articles', query: next })
 }
-
+function search() {
+  setFilters({ q: query.value.trim() })
+}
 function selectTopic(topic) {
-  if (selectedTopic.value === topic) {
-    // 取消选中
-    selectedTopic.value = ''
-    page.value = 1
-    router.replace({ query: { ...route.query, topic: undefined, page: undefined } })
-  } else {
-    selectedTopic.value = topic
-    page.value = 1
-    router.replace({ query: { ...route.query, topic, page: '1' } })
-  }
-  loadArticles()
+  setFilters({ topic: selectedTopic.value === topic ? '' : topic })
 }
-
-function scrollToLetter(letter) {
-  const el = groupRefs[letter]
-  if (el) {
-    el.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  }
+function selectSource(event) {
+  setFilters({ source: event.target.value })
 }
-
-function setGroupRef(letter, el) {
-  if (el) groupRefs[letter] = el
+function selectView(event) {
+  setFilters({ view: event.target.value })
 }
-
-// ---- 删除相关 ----
-
+function changePage(value) {
+  router.push({ query: { ...route.query, page: String(value) } })
+}
+function toggleSet(target, value) {
+  const next = new Set(target.value)
+  next.has(value) ? next.delete(value) : next.add(value)
+  target.value = next
+}
+function toggleArticle(id) {
+  toggleSet(checkedIds, id)
+}
+function toggleTopic(topic) {
+  toggleSet(checkedTopics, topic)
+}
 function toggleDeleteMode() {
   deleteMode.value = !deleteMode.value
-  if (!deleteMode.value) {
-    checkedIds.value = new Set()
-    checkedTopics.value = new Set()
-  }
+  checkedIds.value = new Set()
+  checkedTopics.value = new Set()
 }
-
-function toggleArticleCheck(id) {
-  const next = new Set(checkedIds.value)
-  if (next.has(id)) next.delete(id)
-  else next.add(id)
-  checkedIds.value = next
-}
-
-function toggleTopicCheck(topic) {
-  const next = new Set(checkedTopics.value)
-  if (next.has(topic)) next.delete(topic)
-  else next.add(topic)
-  checkedTopics.value = next
-}
-
-const totalChecked = computed(() =>
-  checkedIds.value.size + checkedTopics.value.size
-)
-
 async function confirmDelete() {
-  const total = totalChecked.value
-  if (total === 0) return
-  if (!window.confirm(`确定删除 ${total} 篇文章？此操作不可撤销。`)) return
-
+  if (!totalChecked.value) return
+  const details = [
+    checkedIds.value.size ? `${checkedIds.value.size} 篇选中资讯` : '',
+    checkedTopics.value.size ? `${checkedTopics.value.size} 个主题下的全部资讯` : '',
+  ]
+    .filter(Boolean)
+    .join('及')
+  if (!window.confirm(`确定删除${details}？此操作不可撤销。`)) return
   deleting.value = true
+  error.value = ''
   try {
-    // 先按主题批量删除
-    for (const topic of checkedTopics.value) {
-      await deleteArticlesByTopic(topic)
-    }
-    // 再按 ID 批量删除
-    if (checkedIds.value.size > 0) {
-      await batchDeleteArticles([...checkedIds.value])
-    }
-    // 退出删除模式并刷新
-    deleteMode.value = false
-    checkedIds.value = new Set()
-    checkedTopics.value = new Set()
-    await Promise.all([loadArticles(), loadTopicGroups()])
+    for (const topic of checkedTopics.value) await deleteArticlesByTopic(topic)
+    if (checkedIds.value.size) await batchDeleteArticles([...checkedIds.value])
+    toggleDeleteMode()
+    await Promise.all([loadArticles(), loadMetadata()])
   } catch (e) {
-    console.error(e)
-    alert('删除失败: ' + (e.response?.data?.detail || e.message))
+    error.value = errorMessage(e, '删除失败，请重试。')
   } finally {
     deleting.value = false
   }
 }
-
-function handleSearch() {
-  page.value = 1
-  const q = query.value.trim()
-  router.replace({ query: { ...(q ? { q } : {}), page: '1' } })
-  doSearch()
+function scrollToLetter(letter) {
+  groupRefs[letter]?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
-
-const totalPages = () => Math.ceil(total.value / pageSize)
-
-// 当前活跃的主题词的总文章数
-const activeTopicCount = computed(() => {
-  if (!selectedTopic.value) return null
-  for (const g of topicGroups.value) {
-    for (const t of g.topics) {
-      if (t.topic === selectedTopic.value) return t.count
-    }
-  }
-  return null
-})
 </script>
-
 <template>
-  <div class="search-results-page">
-    <!-- 左侧侧边栏 -->
-    <aside class="topic-sidebar" :class="{ collapsed: sidebarCollapsed }">
-      <button class="sidebar-toggle" @click="sidebarCollapsed = !sidebarCollapsed"
-        :title="sidebarCollapsed ? '展开分类' : '收起分类'">
-        {{ sidebarCollapsed ? '☰' : '✕' }}
-      </button>
-
-      <div class="sidebar-content">
-        <!-- 字母快速导航 -->
-        <nav class="alphabet-nav" v-if="availableLetters.length > 0">
+  <div class="page-shell library-page">
+    <header class="page-header">
+      <span class="eyebrow">YOUR READING SPACE</span>
+      <h1>好内容，慢慢看。</h1>
+      <p class="page-description">每一次收录，都是下一次发现的开始。</p>
+    </header>
+    <div class="library-layout">
+      <aside class="topic-sidebar" :class="{ collapsed: sidebarCollapsed }" aria-label="主题分类">
+        <div class="sidebar-heading">
+          <h2>按主题探索</h2>
           <button
-            v-for="letter in availableLetters"
-            :key="letter"
-            class="letter-btn"
-            @click="scrollToLetter(letter)"
-          >{{ letter }}</button>
-        </nav>
-
-        <!-- 主题词分组列表 -->
-        <div class="topic-groups">
-          <p class="no-topics" v-if="topicGroups.length === 0">暂无主题词</p>
-          <div
-            v-for="group in topicGroups"
-            :key="group.letter"
-            :ref="el => setGroupRef(group.letter, el)"
-            class="topic-group"
+            class="sidebar-toggle text-link"
+            :aria-expanded="!sidebarCollapsed"
+            aria-controls="topic-navigation"
+            @click="sidebarCollapsed = !sidebarCollapsed"
           >
-            <h3 class="group-letter">{{ group.letter }}</h3>
-            <ul class="topic-list">
-              <li
-                v-for="t in group.topics"
-                :key="t.topic"
-                class="topic-item"
-                :class="{ active: selectedTopic === t.topic, 'delete-mode': deleteMode, 'checked': checkedTopics.has(t.topic) }"
-              >
-                <label class="topic-check" v-if="deleteMode" @click.stop>
+            {{ sidebarCollapsed ? '展开' : '收起' }} <Icon name="menu" :size="15" />
+          </button>
+        </div>
+        <div class="sidebar-content" id="topic-navigation">
+          <button
+            class="topic-choice"
+            :class="{ active: !selectedTopic }"
+            @click="setFilters({ topic: '', q: '' })"
+          >
+            <span>全部资讯</span><Icon name="chevron" :size="12" />
+          </button>
+
+          <nav class="alphabet-nav" aria-label="主题首字母">
+            <button
+              v-for="group in topicGroups"
+              :key="group.letter"
+              @click="scrollToLetter(group.letter)"
+            >
+              {{ group.letter }}
+            </button>
+          </nav>
+          <div class="topic-groups">
+            <div
+              v-for="group in topicGroups"
+              :key="group.letter"
+              :ref="
+                (el) => {
+                  if (el) groupRefs[group.letter] = el
+                }
+              "
+              class="topic-group"
+            >
+              <h3 class="group-letter">{{ group.letter }}</h3>
+              <template v-for="item in group.topics" :key="item.topic">
+                <div v-if="deleteMode" class="topic-delete-row">
                   <input
                     type="checkbox"
-                    :checked="checkedTopics.has(t.topic)"
-                    @change="toggleTopicCheck(t.topic)"
-                  />
-                </label>
-                <span class="topic-name" @click="deleteMode ? toggleTopicCheck(t.topic) : selectTopic(t.topic)">{{ t.topic }}</span>
-                <span class="topic-count">{{ t.count }}</span>
-              </li>
-            </ul>
-          </div>
-        </div>
-      </div>
-    </aside>
-
-    <!-- 右侧主内容区 -->
-    <section class="content-area">
-      <!-- 顶部搜索栏 -->
-      <div class="top-bar">
-        <form class="top-search" @submit.prevent="handleSearch">
-          <input
-            v-model="query"
-            type="text"
-            class="top-search-input"
-            :placeholder="route.query.q || '搜索文章...'"
-          />
-          <select v-model="sourceFilter" class="top-filter">
-            <option value="">全部来源</option>
-            <option v-for="s in sources" :key="s.name" :value="s.name">{{ s.name }}</option>
-          </select>
-          <button type="submit" class="top-search-btn">搜索</button>
-        </form>
-        <button
-          class="delete-mode-btn"
-          :class="{ active: deleteMode }"
-          @click="toggleDeleteMode"
-          :title="deleteMode ? '退出删除模式' : '进入删除模式'"
-        >{{ deleteMode ? '取消' : '🗑 删除' }}</button>
-        <button
-          v-if="deleteMode"
-          class="confirm-delete-btn"
-          :disabled="totalChecked === 0 || deleting"
-          @click="confirmDelete"
-        >{{ deleting ? '删除中...' : `✓ 确认删除 (${totalChecked})` }}</button>
-      </div>
-
-      <!-- 当前筛选指示器 -->
-      <div class="active-filter" v-if="selectedTopic">
-        <span class="filter-label">当前分类:</span>
-        <span class="filter-tag">
-          {{ selectedTopic }}
-          <span v-if="activeTopicCount !== null">({{ activeTopicCount }}篇)</span>
-          <button class="filter-clear" @click="selectTopic(selectedTopic)" title="清除筛选">×</button>
-        </span>
-      </div>
-
-      <div v-if="loading" class="loading">加载中...</div>
-
-      <template v-else>
-        <!-- 统计 -->
-        <div class="result-info" v-if="route.query.q">
-          找到约 <strong>{{ total }}</strong> 条结果
-          <span v-if="route.query.q"> — 搜索 "{{ route.query.q }}"</span>
-        </div>
-        <div class="result-info" v-else>
-          共 <strong>{{ total }}</strong> 篇文章
-          <span v-if="selectedTopic">（分类: {{ selectedTopic }}）</span>
-        </div>
-
-        <div v-if="articles.length === 0" class="empty">
-          <p v-if="route.query.q">没有找到 "{{ route.query.q }}" 的相关结果</p>
-          <p v-else-if="selectedTopic">"{{ selectedTopic }}" 分类下暂无文章</p>
-          <p v-else>暂无文章，请先运行抓取</p>
-        </div>
-
-        <div class="results-list">
-          <div
-            v-for="a in articles"
-            :key="a.id"
-            class="result-card"
-            :class="{ 'delete-mode': deleteMode, 'checked': checkedIds.has(a.id) }"
-            @click="deleteMode ? toggleArticleCheck(a.id) : router.push(`/articles/${a.id}`)"
-          >
-            <label class="article-check" v-if="deleteMode" @click.stop>
-              <input
-                type="checkbox"
-                :checked="checkedIds.has(a.id)"
-                @change="toggleArticleCheck(a.id)"
-              />
-            </label>
-            <div class="result-body">
-            <div class="result-url">{{ a.url?.slice(0, 80) }}</div>
-            <div class="result-title">{{ a.title || '(无标题)' }}</div>
-            <div class="result-snippet" v-if="a.summary">{{ a.summary.slice(0, 250) }}</div>
-            <div class="result-meta">
-              <span class="source-tag">{{ a.source }}</span>
-              <span v-if="a.category">{{ a.category }}</span>
-              <span v-if="a.published">{{ new Date(a.published).toLocaleDateString('zh-CN') }}</span>
-              <span v-if="a.relevance_score">相关度 {{ (a.relevance_score * 100).toFixed(0) }}%</span>
+                    :id="`topic-${item.topic}`"
+                    :checked="checkedTopics.has(item.topic)"
+                    :disabled="deleting"
+                    @change="toggleTopic(item.topic)"
+                  /><label class="topic-choice" :for="`topic-${item.topic}`"
+                    ><span>{{ item.topic }}</span
+                    ><span class="topic-count">{{ item.count }}</span></label
+                  >
+                </div>
+                <button
+                  v-else
+                  class="topic-choice"
+                  :class="{ active: selectedTopic === item.topic }"
+                  @click="selectTopic(item.topic)"
+                >
+                  <span>{{ item.topic }}</span
+                  ><span class="topic-count">{{ item.count }}</span>
+                </button>
+              </template>
             </div>
-            </div> <!-- .result-body -->
           </div>
+          <p v-if="!topicGroups.length" class="help-note">
+            尚未设置主题。<router-link to="/topics" class="text-link">添加主题词</router-link>
+          </p>
+          <p v-if="metadataError" class="help-note" role="alert">
+            {{ metadataError }} <button class="text-link" @click="loadMetadata">重试</button>
+          </p>
         </div>
-
-        <!-- 分页 -->
-        <div class="pagination" v-if="totalPages() > 1">
-          <button :disabled="page <= 1" @click="page--" class="page-btn">← 上一页</button>
-          <span class="page-info">{{ page }} / {{ totalPages() }}</span>
-          <button :disabled="page >= totalPages()" @click="page++" class="page-btn">下一页 →</button>
+      </aside>
+      <section class="library-main" aria-label="资讯列表">
+        <div class="library-toolbar">
+          <form class="library-search" role="search" @submit.prevent="search">
+            <Icon name="search" :size="18" /><input
+              v-model="query"
+              type="search"
+              aria-label="全文搜索资讯"
+              placeholder="搜索全部资讯"
+            /><button type="submit" class="button primary small">搜索</button>
+          </form>
+          <button class="button secondary" :disabled="deleting" @click="toggleDeleteMode">
+            {{ deleteMode ? '取消' : '管理' }}
+          </button>
         </div>
-      </template>
-    </section>
+        <div class="reading-view">
+          <label class="field"
+            ><span>阅读视图</span
+            ><select class="input" :value="readingView" aria-label="阅读视图" @change="selectView">
+              <option value="all">全部内容</option>
+              <option value="unread">未读</option>
+              <option value="saved">我的收藏</option>
+              <option value="later">稍后读</option>
+              <option value="hidden">不感兴趣</option>
+              <option value="processing">待处理与失败</option>
+            </select></label
+          >
+        </div>
+        <div class="filter-bar">
+          <div class="filter-tags">
+            <span class="muted caption">{{
+              loading ? '正在加载…' : `${formatNumber(total)} 篇资讯`
+            }}</span
+            ><button
+              v-if="searchTerm"
+              class="filter-chip"
+              @click="setFilters({ topic: '', q: '' })"
+            >
+              {{ searchTerm }} <Icon name="close" :size="12" /></button
+            ><button v-if="selectedTopic" class="filter-chip" @click="selectTopic(selectedTopic)">
+              {{ selectedTopic }} <Icon name="close" :size="12" />
+            </button>
+          </div>
+          <select
+            class="input"
+            aria-label="筛选数据来源"
+            :value="sourceFilter"
+            @change="selectSource"
+          >
+            <option value="">全部来源</option>
+            <option v-for="source in sources" :key="source.name" :value="source.name">
+              {{ source.name }}
+            </option>
+          </select>
+        </div>
+        <div v-if="deleteMode" class="selection-bar">
+          <span>已选 {{ checkedIds.size }} 篇资讯、{{ checkedTopics.size }} 个主题</span
+          ><button
+            class="button danger small"
+            :disabled="!totalChecked || deleting"
+            @click="confirmDelete"
+          >
+            <Icon name="trash" :size="14" />{{ deleting ? '删除中…' : '删除所选' }}
+          </button>
+        </div>
+        <div class="results-list">
+          <StatePanel
+            v-if="loading || error || !articles.length"
+            :loading="loading"
+            :error="error"
+            title="还没有找到相关内容。"
+            :description="
+              searchTerm ? '换一个关键词，或浏览全部资讯。' : '试试其他筛选条件，或等待下一次收录。'
+            "
+            @retry="loadArticles"
+          />
+          <template v-else
+            ><article
+              v-for="article in articles"
+              :key="article.id"
+              class="result-row"
+              :class="{ checked: checkedIds.has(article.id) }"
+            >
+              <input
+                v-if="deleteMode"
+                type="checkbox"
+                :aria-label="`选择资讯：${article.title}`"
+                :checked="checkedIds.has(article.id)"
+                :disabled="deleting"
+                @change="toggleArticle(article.id)"
+              />
+              <div class="result-content">
+                <component
+                  :is="deleteMode ? 'div' : 'router-link'"
+                  :to="deleteMode ? undefined : `/articles/${article.id}`"
+                  class="result-body"
+                >
+                  <div class="result-top">
+                    <span class="source-label">{{ article.source }}</span
+                    ><span>{{ hostname(article.url) }}</span>
+                  </div>
+                  <VideoMeta :article="article" />
+                  <h2>{{ article.title || '未命名资讯' }}</h2>
+                  <p v-if="article.summary" class="result-summary">{{ article.summary }}</p>
+                  <div class="result-meta">
+                    <time>{{ formatDate(article.published || article.fetched_at) }}</time
+                    ><span v-if="article.category">{{ article.category }}</span
+                    ><span v-if="article.relevance_score != null"
+                      >相关度 {{ Math.round(article.relevance_score * 100) }}%</span
+                    ><span v-if="!deleteMode" class="read-link"
+                      >阅读全文 <Icon name="chevron" :size="11"
+                    /></span>
+                  </div> </component
+                ><ReadingActions
+                  v-if="!deleteMode"
+                  :article="article"
+                  show-read
+                  @updated="loadArticles"
+                />
+              </div></article
+          ></template>
+        </div>
+        <nav v-if="totalPages > 1" class="pagination" aria-label="资讯分页">
+          <button
+            class="button secondary small"
+            :disabled="page <= 1 || loading || deleting"
+            @click="changePage(page - 1)"
+          >
+            <Icon name="back" :size="14" /> 上一页</button
+          ><span>{{ page }} / {{ totalPages }}</span
+          ><button
+            class="button secondary small"
+            :disabled="page >= totalPages || loading || deleting"
+            @click="changePage(page + 1)"
+          >
+            下一页 <Icon name="arrow" :size="14" />
+          </button>
+        </nav>
+      </section>
+    </div>
   </div>
 </template>
-
-<style scoped>
-.search-results-page {
-  display: flex;
-  gap: 0;
-  max-width: 1240px;
-  margin: 0 auto;
-  padding: 0 8px 40px;
-  align-items: flex-start;
-  min-height: calc(100vh - 80px);
-}
-
-/* ====== 侧边栏 ====== */
-.topic-sidebar {
-  width: 240px;
-  flex-shrink: 0;
-  position: sticky;
-  top: 72px;
-  max-height: calc(100vh - 88px);
-  overflow-y: auto;
-  border-right: 1px solid #eee;
-  padding: 12px 16px 16px;
-  background: #fafbfc;
-  border-radius: 0 0 0 12px;
-}
-.sidebar-content {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.sidebar-toggle {
-  display: none;
-  background: none; border: none; font-size: 1.1rem;
-  cursor: pointer; padding: 4px 8px; color: #666;
-}
-
-/* 字母快速导航 */
-.alphabet-nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px;
-}
-.letter-btn {
-  width: 24px; height: 24px;
-  border: none; border-radius: 4px;
-  background: transparent;
-  font-size: .72rem; font-weight: 600;
-  color: #2563eb;
-  cursor: pointer;
-  transition: background .15s;
-}
-.letter-btn:hover { background: #dbeafe; }
-
-/* 主题词分组 */
-.topic-groups {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.no-topics {
-  font-size: .82rem; color: #999; text-align: center; padding: 24px 0;
-}
-.topic-group {
-  margin-bottom: 2px;
-}
-.group-letter {
-  font-size: .7rem;
-  font-weight: 700;
-  color: #999;
-  text-transform: uppercase;
-  margin: 6px 0 4px 0;
-  padding-left: 2px;
-}
-.topic-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.topic-item {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 6px 8px;
-  border-radius: 6px;
-  cursor: pointer;
-  transition: background .12s;
-  font-size: .85rem;
-  gap: 4px;
-}
-.topic-item:hover { background: #e8f0fe; }
-.topic-item.active {
-  background: #2563eb;
-  color: white;
-}
-.topic-item.active .topic-count {
-  background: rgba(255,255,255,.25);
-  color: white;
-}
-.topic-item.delete-mode:hover { background: #fef2f2; }
-.topic-item.checked { background: #fee2e2; }
-.topic-check {
-  display: flex; align-items: center; flex-shrink: 0;
-}
-.topic-check input[type="checkbox"] {
-  width: 14px; height: 14px; cursor: pointer; accent-color: #dc2626;
-}
-.topic-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  flex: 1;
-}
-.topic-count {
-  font-size: .72rem;
-  color: #888;
-  background: #f0f0f0;
-  padding: 1px 7px;
-  border-radius: 10px;
-  font-weight: 500;
-  min-width: 20px;
-  text-align: center;
-  flex-shrink: 0;
-}
-
-/* ====== 主内容区 ====== */
-.content-area {
-  flex: 1;
-  min-width: 0;
-  padding: 16px 24px 40px;
-}
-
-/* 当前筛选指示器 */
-.active-filter {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 12px;
-  font-size: .85rem;
-  color: #555;
-}
-.filter-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  background: #eff6ff;
-  color: #2563eb;
-  padding: 4px 12px;
-  border-radius: 16px;
-  font-weight: 500;
-}
-.filter-clear {
-  background: none; border: none;
-  color: #2563eb; font-size: 1.1rem;
-  cursor: pointer; padding: 0; line-height: 1;
-}
-.filter-clear:hover { color: #dc2626; }
-
-/* 顶部搜索栏 */
-.top-bar {
-  display: flex; align-items: center; gap: 8px;
-  padding-bottom: 12px; margin-bottom: 12px; flex-wrap: wrap;
-}
-.top-search { display: flex; flex: 1; gap: 6px; }
-.top-search-input {
-  flex: 1; padding: 8px 14px; border: 2px solid #e0e0e0; border-radius: 24px;
-  font-size: .9rem; outline: none; transition: border-color .2s;
-}
-.top-search-input:focus { border-color: var(--primary); }
-.top-filter {
-  padding: 6px 10px; border: 1px solid #ddd; border-radius: 8px;
-  background: white; font-size: .85rem;
-}
-.top-search-btn {
-  background: var(--primary); color: white; border: none;
-  border-radius: 24px; padding: 8px 20px; font-size: .85rem; cursor: pointer;
-}
-
-/* 删除模式按钮 */
-.delete-mode-btn {
-  padding: 8px 16px; border: 1px solid #ddd; border-radius: 8px;
-  background: white; font-size: .85rem; cursor: pointer; white-space: nowrap;
-  transition: all .15s;
-}
-.delete-mode-btn:hover { background: #fef2f2; border-color: #fca5a5; color: #dc2626; }
-.delete-mode-btn.active { background: #fef2f2; border-color: #dc2626; color: #dc2626; }
-
-.confirm-delete-btn {
-  padding: 8px 18px; background: #dc2626; color: white; border: none;
-  border-radius: 8px; font-size: .85rem; cursor: pointer; white-space: nowrap;
-  font-weight: 500; transition: opacity .15s;
-}
-.confirm-delete-btn:hover { opacity: .9; }
-.confirm-delete-btn:disabled { opacity: .4; cursor: not-allowed; }
-
-.loading, .empty { text-align: center; color: #888; padding: 48px; }
-
-.result-info { font-size: .85rem; color: #666; margin-bottom: 12px; }
-
-.results-list { display: flex; flex-direction: column; }
-.result-card {
-  padding: 14px 0; border-bottom: 1px solid #f0f0f0; cursor: pointer;
-  display: flex; gap: 10px; align-items: flex-start;
-}
-.result-card.delete-mode { cursor: pointer; border-radius: 6px; padding-left: 4px; }
-.result-card.delete-mode:hover { background: #fef2f2; }
-.result-card.checked { background: #fee2e2; }
-.article-check {
-  display: flex; align-items: center; padding-top: 2px; flex-shrink: 0;
-}
-.article-check input[type="checkbox"] { width: 16px; height: 16px; cursor: pointer; accent-color: #dc2626; }
-.result-card .result-body { flex: 1; min-width: 0; }
-.result-card:hover .result-title { color: var(--primary); }
-.result-card.delete-mode:hover .result-title,
-.result-card.checked .result-title { color: #b91c1c; }
-.result-url { font-size: .78rem; color: #006621; margin-bottom: 2px; word-break: break-all; }
-.result-title { font-size: 1.05rem; color: #1a0dab; font-weight: 500; margin-bottom: 4px; }
-.result-snippet { font-size: .88rem; color: #444; line-height: 1.5; margin-bottom: 4px; }
-.result-meta { display: flex; flex-wrap: wrap; gap: 8px; font-size: .8rem; color: #888; }
-.source-tag { background: #e3f2fd; color: #1565c0; padding: 1px 8px; border-radius: 3px; }
-
-.pagination { display: flex; justify-content: center; align-items: center; gap: 16px; margin-top: 24px; }
-.page-info { color: #666; font-size: .9rem; }
-.page-btn {
-  padding: 8px 20px; border-radius: 8px; border: 1px solid #ddd;
-  background: white; font-size: .88rem; cursor: pointer; color: #333;
-}
-.page-btn:disabled { opacity: .4; cursor: not-allowed; }
-.page-btn:hover:not(:disabled) { background: #f5f5f5; }
-
-/* ====== 移动端适配 ====== */
-@media (max-width: 768px) {
-  .search-results-page {
-    flex-direction: column;
-    padding: 0 8px 40px;
-  }
-  .topic-sidebar {
-    width: 100%;
-    position: static;
-    max-height: none;
-    border-right: none;
-    border-bottom: 1px solid #eee;
-    border-radius: 0;
-    padding: 8px 12px;
-  }
-  .topic-sidebar.collapsed .sidebar-content {
-    display: none;
-  }
-  .topic-sidebar:not(.collapsed) .sidebar-content {
-    max-height: 50vh;
-    overflow-y: auto;
-  }
-  .sidebar-toggle {
-    display: block;
-    width: 100%;
-    text-align: left;
-  }
-  .content-area {
-    padding: 12px 8px 40px;
-  }
-  .alphabet-nav {
-    justify-content: center;
-  }
-}
-</style>

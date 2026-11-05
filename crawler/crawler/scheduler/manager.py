@@ -1,6 +1,7 @@
 """定时任务管理器 — 使用 APScheduler 驱动定时抓取。"""
 
 import logging
+import os
 from datetime import datetime
 from typing import Optional
 
@@ -8,7 +9,7 @@ from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
 
-from crawler.config import Config, load_sources, save_sources
+from crawler.config import Config, load_sources, save_sources, synchronized_config
 from crawler.scheduler.pipeline import CrawlPipeline
 from crawler.storage.models import CrawlSource
 
@@ -20,13 +21,13 @@ class SchedulerManager:
 
     def __init__(self, config: Optional[Config] = None):
         self.config = config or Config.load()
-        self.pipeline = CrawlPipeline(config)
+        self.pipeline = CrawlPipeline(self.config)
         self._paused = False
         self.scheduler = BackgroundScheduler(
             daemon=True,
             job_defaults={
-                "coalesce": True,       # 错过执行的合并为一次
-                "max_instances": 1,     # 同一时间不重复执行
+                "coalesce": True,  # 错过执行的合并为一次
+                "max_instances": 1,  # 同一时间不重复执行
                 "misfire_grace_time": 600,  # 错过执行后 10 分钟内可补执行
             },
         )
@@ -37,6 +38,7 @@ class SchedulerManager:
         """获取当前主题词列表。"""
         return list(self.config.interests.topics)
 
+    @synchronized_config
     def update_topics(self, topics: list[str]) -> None:
         """完整替换主题词列表（持久化 + 运行时更新）。"""
         Config.save_topics(topics)
@@ -44,6 +46,7 @@ class SchedulerManager:
         self.pipeline.update_interests(topics)
         logger.info(f"主题词已更新: {topics}")
 
+    @synchronized_config
     def add_topic(self, topic: str) -> list[str]:
         """添加单个主题词，返回更新后的完整列表。"""
         current = self.get_topics()
@@ -54,6 +57,7 @@ class SchedulerManager:
         self.update_topics(current)
         return current
 
+    @synchronized_config
     def remove_topic(self, topic: str) -> list[str]:
         """移除单个主题词，返回更新后的完整列表。"""
         current = self.get_topics()
@@ -69,6 +73,7 @@ class SchedulerManager:
         """获取当前数据源列表。"""
         return load_sources()
 
+    @synchronized_config
     def add_source(self, source_data: dict) -> list[dict]:
         """添加一个数据源，返回更新后的完整列表。"""
         current = self.get_sources()
@@ -84,13 +89,25 @@ class SchedulerManager:
         source.setdefault("type", "rss")
         source.setdefault("enabled", True)
         source.setdefault("schedule", "*/5 * * * *")
-        current.append(source)
-        save_sources(current)
-        # 重新调度
+        validated = CrawlSource(**source)
+        # Validate cron even when a global interval currently overrides it.
+        CronTrigger.from_crontab(validated.schedule)
+        if validated.type.value == "dynamic" and os.getenv("APP_ENV") == "production":
+            raise ValueError("生产环境暂不支持未隔离网络的动态网页来源")
+        source = validated.model_dump(mode="json")
         self._reschedule_source(source)
+        try:
+            save_sources(current + [source])
+        except Exception:
+            job_id = f"crawl_{name}"
+            if self.scheduler.get_job(job_id):
+                self.scheduler.remove_job(job_id)
+            raise
+        current.append(source)
         logger.info(f"数据源已添加: {name}")
         return current
 
+    @synchronized_config
     def remove_source(self, name: str) -> list[dict]:
         """移除一个数据源，返回更新后的完整列表。"""
         current = self.get_sources()
@@ -106,6 +123,7 @@ class SchedulerManager:
         logger.info(f"数据源已移除: {name}")
         return filtered
 
+    @synchronized_config
     def update_source_filter(self, name: str, filter_config: dict) -> list[dict]:
         """更新指定数据源的 api_params.filter（B 站热度区间筛选）。
 
@@ -135,6 +153,7 @@ class SchedulerManager:
         """获取全局爬取间隔（分钟）；未设置返回 None。"""
         return self._get_crawl_interval()
 
+    @synchronized_config
     def set_crawl_interval(self, minutes: int) -> int:
         """设置全局爬取间隔（分钟），保存并重新调度所有启用的源。
 
@@ -175,9 +194,6 @@ class SchedulerManager:
             return
         source = CrawlSource(**source_data)
         job_id = f"crawl_{source.name}"
-        # 移除旧任务（如果有）
-        if self.scheduler.get_job(job_id):
-            self.scheduler.remove_job(job_id)
         # 添加新任务
         self.scheduler.add_job(
             func=self._crawl_source,
@@ -219,7 +235,8 @@ class SchedulerManager:
             )
             logger.info(f"日报已调度: {digest_schedule}")
 
-        self.scheduler.start()
+        self._paused = os.getenv("CRAWLER_START_PAUSED") == "1"
+        self.scheduler.start(paused=self._paused)
         logger.info("调度器已启动")
 
     def _crawl_source(self, source: CrawlSource):
