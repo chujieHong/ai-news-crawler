@@ -1,308 +1,379 @@
-# 🤖 AI 资讯爬虫系统
+# Crawler
 
-一个集 **定时抓取 · 智能过滤 · 全文搜索 · 可视化展示** 于一体的资讯聚合系统。
+以个人兴趣为中心的资讯采集与阅读管理工具。
 
-以 B 站视频为核心数据源，支持「标题 / 标签命中主题词」双重筛选、相关推荐递归扩展抓取；通过 LLM 做内容相关性评分与摘要，配合 Vue 前端提供仪表盘、文章管理、主题词管理、数据源管理等完整能力。内置云服务器一键部署脚本。
+从 RSS、网页和 JSON API 持续发现内容，按主题筛选，在一个界面中完成搜索、阅读、收藏和稍后处理。项目针对 B 站视频提供标签兜底、相关推荐扩展和热度筛选，也可通过配置关注 AI 资讯、技术动态等其他主题。
 
-![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white)
-![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?style=flat-square&logo=fastapi&logoColor=white)
-![Vue](https://img.shields.io/badge/Vue-3.5-4FC08D?style=flat-square&logo=vue.js&logoColor=white)
-![Vite](https://img.shields.io/badge/Vite-8-646CFF?style=flat-square&logo=vite&logoColor=white)
-![SQLite](https://img.shields.io/badge/SQLite-FTS5-003B57?style=flat-square&logo=sqlite&logoColor=white)
-![APScheduler](https://img.shields.io/badge/APScheduler-3.10-990000?style=flat-square)
+**Python · FastAPI · APScheduler · SQLite / FTS5 · Vue 3 · Vite 8**
 
----
+[快速开始](#快速开始) · [功能说明](#功能说明) · [配置](#配置) · [部署](#部署) · [开发与验证](#开发与验证) · [已知限制](#已知限制)
 
-## ✨ 功能特性
+## 功能说明
 
-| 类别 | 能力 |
-|------|------|
-| 🕐 **定时抓取** | APScheduler 驱动，全局可配爬取间隔（分钟），支持 cron 精确调度 |
-| 🎯 **主题过滤** | 主题词 + 关键词白名单/黑名单双重预筛，运行时热更新 |
-| 🏷️ **标签兜底** | B 站视频标题无主题词时，查询标签接口，**标签命中同等通过** |
-| 🔗 **递归扩展** | 对命中视频抓取"相关推荐"，递归扩展符合条件的内容（深度 1 层） |
-| 🧠 **LLM 理解** | DeepSeek / 豆包对内容做相关性评分、摘要生成、关键词提取 |
-| 🔍 **全文搜索** | SQLite FTS5 全文索引，中文按词兜底 LIKE 搜索，拼音首字母索引 |
-| 📊 **可视化** | Vue 3 前端：仪表盘、文章列表/详情、删除、主题词管理、数据源管理 |
-| 📦 **一键部署** | 云服务器（Ubuntu）自动化部署脚本，systemd 守护开机自启 |
-| 🛡️ **反风控** | B 站请求预热、接口调用限流预算、请求间隔控制 |
+| 能力 | 当前实现 |
+| --- | --- |
+| 持续采集 | 支持 RSS、静态网页、JSON API，以及开发环境下的 Playwright 动态网页采集；按 Cron 或全局分钟间隔调度 |
+| 兴趣筛选 | 主题词与关键词规则预筛；主题词可在页面中管理，保存后更新运行时过滤器 |
+| B 站增强 | 标题或标签命中、相关推荐扩展一层；按接口提供的播放、点赞、投币、收藏数据筛选 |
+| 可选 AI 处理 | DeepSeek / 豆包提供相关性评分与摘要；没有模型密钥时仍可采集、搜索和阅读 |
+| 搜索与阅读 | 全文搜索、来源和主题组合筛选；已读、收藏、稍后读、不感兴趣状态保存于数据库 |
+| 处理队列 | 候选内容先持久化，再限量处理；剩余内容保留，临时失败可重试 |
+| 运行反馈 | 展示来源最近轮次、成功检查、最近新增、过滤计数、积压和失败；首页每 30 秒刷新 |
+| 通知与日报 | 提供控制台、Telegram、企业微信、Server 酱和钉钉通知器，按配置启用 |
 
-## 🔮 计划实现
+前端适配桌面与手机，包含概览、资讯列表、详情、数据源、主题词和设置页面。
 
-按推荐优先级排序，规划中的功能：
+### 视频简介与 AI 摘要
 
-| # | 功能 | 亮点 | 预估工作量 |
-|---|------|------|-----------|
-| 1 | 数据可视化面板 | 首页一眼看到价值 | 0.5~1 天 |
-| 2 | 热点日历（热力图） | 视觉冲击，系统"活着" | 0.5 天 |
-| 3 | AI 今日综述 | LLM 真落地 | 1 天 |
-| 4 | B站热度数据 | 数据更有信息量 | 1 天 |
-| 5 | 相似文章推荐 | 推荐系统雏形 | 1 天 |
-| 6 | 爬虫健康面板 | 数据管道意识 | 0.5~1 天 |
-| 7 | 关键词云 | 文本挖掘 + 可视化 | 0.5 天 |
-| 8 | 通知推送 | 系统"活"起来 | 0.5 天 |
-| 9 | 文章导出 | 面试现场产出成果表 | 0.5 天 |
+B 站来源主要提供视频标题、简介、标签和部分热度数据，**当前没有自动获取或识别视频字幕**。页面中的“简介摘要”基于这些来源文字，不代表系统已经理解完整视频。
 
-- **1. 数据可视化面板** —— 首页图表区：近 30 天新增趋势折线、来源占比饼图、主题热度柱状。ECharts 实现，价值直给。
-- **2. 热点日历（热力图）** —— GitHub 贡献图风格日历，过去 90 天每天一格，颜色深浅 = 当天收录量。视觉记忆点最强，证明系统每天在跑。
-- **3. AI 今日综述** —— 每天用 LLM 聚合当日文章，生成 300 字「今日要闻综述」，前端电子报页面。复用现有 `aggregator/summarizer`。
-- **4. B站热度数据** —— 抓取播放量/点赞/弹幕数，卡片展示、按热度排序。数据从文字升级为有信息量的数据。
-- **5. 相似文章推荐** —— 文章详情页"你可能想看"，基于 SimHash/TF-IDF 相似度。推荐系统雏形。
-- **6. 爬虫健康面板** —— 每个数据源：最近抓取时间、成功率、`-412` 风控次数、单轮耗时。数据管道意识。
-- **7. 关键词云** —— 近期文章高频词词云（ECharts wordCloud），点词搜索。
-- **8. 通知推送** —— 激活 Telegram/微信/钉钉 notifier，新文章实时推送。
-- **9. 文章导出** —— 一键导出 CSV/Excel，面试现场可导成果表。
+系统会跳过文字不足的摘要请求，并隐藏未通过质量检查的模型回复。没有摘要的内容仍可阅读来源简介、查看原始链接。
 
-> 💡 展示建议：先做 1+2（可视化 + 热力图）让首页高级起来，再做 3（AI 综述）体现 LLM 落地，有余力做 6（健康面板）体现工程意识。
+## 快速开始
 
-## 🏗️ 技术架构
+### 环境
 
+- **Python 3.12**：当前依赖锁文件和 CI 使用的版本，建议在虚拟环境中安装。
+- **Node.js 24 + npm**：与当前 CI 保持一致。
+- Python 的 `sqlite3` 需要支持 FTS5。
+- 模型密钥、通知渠道和浏览器运行时均为按需配置项。
+
+以下命令使用当前开发分支：
+
+```bash
+git clone --branch feat/health-panel-a https://github.com/chujieHong/ai-news-crawler.git
+cd ai-news-crawler
 ```
-┌─────────────────────────────────────────────────────────┐
-│                        Vue 3 前端                        │
-│  仪表盘 · 文章列表 · 数据源 · 主题词 · 设置 · 全文搜索      │
-└──────────────────────────┬──────────────────────────────┘
-                           │  REST API (nginx 反向代理)
-┌──────────────────────────▼──────────────────────────────┐
-│                    FastAPI 后端 (:8001)                   │
-│  ├─ 文章 CRUD / 搜索 / 统计                               │
-│  ├─ 数据源 / 主题词 / 设置 管理                           │
-│  └─ 调度器控制（暂停/恢复/手动触发）                       │
-└──────────────────────────┬──────────────────────────────┘
-                           │  BackgroundScheduler
-┌──────────────────────────▼──────────────────────────────┐
-│                     爬虫调度流水线                        │
-│  RSS · Web · API · Dynamic 四类源 → B站增强 → 关键词过滤    │
-│  → LLM 评分 → 去重 → 落库                                 │
-└──────────────────────────┬──────────────────────────────┘
-                           │
-                 ┌─────────▼─────────┐
-                 │  SQLite + FTS5    │
-                 │  crawler.db       │
-                 └───────────────────┘
-```
-
-## 🔄 抓取工作流
-
-```
-定时触发
-   │
-   ▼
-拉取数据源（RSS/Web/API/Dynamic）
-   │
-   ▼
-B 站增强：相关推荐递归扩展（1 层）+ 标签兜底查询
-   │
-   ▼
-关键词预筛（标题 或 标签 含主题词 → 通过）
-   │
-   ▼
-LLM 相关性评分 + 摘要（可选，未配 Key 自动跳过）
-   │
-   ▼
-去重（URL 精确 + SimHash 近似）
-   │
-   ▼
-存储 → FTS5 全文索引 → 前端展示
-```
-
-## 🚀 快速开始
-
-### 环境要求
-
-- Python 3.10+
-- Node.js 18+
-- 可选：DeepSeek / 豆包 API Key（用于 LLM 过滤）
 
 ### 1. 启动后端
 
+在项目根目录打开终端：
+
 ```bash
 cd crawler
-pip install -r requirements.txt
-
-cp .env.example .env          # 编辑填入 DEEPSEEK_API_KEY
+python -m pip install -r requirements.lock
+python -m uvicorn crawler.api.server:app --host 127.0.0.1 --port 8001
 ```
 
-手动抓取一轮测试：
+首次启动会初始化数据库和追加所需字段，并启动定时调度器。保持这个终端运行。
 
-```bash
-python -m crawler crawl --source 36kr_ai
-```
-
-启动 API 服务（内置定时调度器，随服务自动开始抓取）：
-
-```bash
-uvicorn crawler.api.server:app --host 127.0.0.1 --port 8001
-```
-
-> ⚠️ **注意：调度器二选一**。API 服务启动时会自动拉起定时调度器。
-> 不要再另外跑根目录的 `run_scheduler.py`，否则两套调度器会重复抓取同一批源。
+初次体验**不需要创建 `.env` 文件**。如果使用现有配置，请检查其中的密钥是否有效；`.env.example` 中的示例值只是占位符，不能直接使用。
 
 ### 2. 启动前端
 
+另开终端，从项目根目录执行：
+
 ```bash
 cd frontend
-npm install
-npm run dev                   # http://localhost:5173
+npm ci
+npm run dev
 ```
 
-浏览器打开 **http://localhost:5173** 即可使用。
+打开 [http://localhost:5173](http://localhost:5173)。开发服务器把 `/api` 请求转发到 `http://127.0.0.1:8001`。
 
-## ⚙️ 数据源配置
+### 3. 设置你的信息流
 
-数据源支持四种类型，定义在 `crawler/config/sources.yaml`（文档/兜底）与 `crawler/data/sources.json`（运行时优先）：
+1. 在“主题词”中调整关注方向，核对 `crawler/config/config.yaml` 中的关键词规则。
+2. 在“数据源”中核对已有来源，或添加自己的来源。
+3. 在概览中点击“立即抓取”，也可等待定时任务。
+4. 在资讯列表中组合使用搜索、来源、主题和阅读视图。
 
-| 类型 | 说明 | 示例 |
-|------|------|------|
-| `rss` | RSS/Atom 订阅源 | 36kr、机器之心、OpenAI Blog |
-| `web` | 静态网页（CSS 选择器） | GitHub Trending |
-| `dynamic` | 动态页面（Playwright 渲染） | B 站搜索页、HuggingFace |
-| `api` | JSON API | B 站搜索/相关推荐、HackerNews |
+仓库中的来源配置是起点，不保证上游接口始终可用。具体失败原因和处理进度可在首页查看。
 
-**B 站 API 源增强字段：**
+> API 已内置调度器。不要同时运行多个 API worker、根目录的 `run_scheduler.py` 或另一个独立抓取进程。API 的数据目录锁防止多个 API 调度器共用目录，但不能替代对独立 CLI 进程的管理。
 
-```json
-{
-  "name": "b站_绝区零",
-  "type": "api",
-  "url": "https://api.bilibili.com/x/web-interface/search/type",
-  "schedule": "*/10 * * * *",
-  "api_params": {
-    "warmup_url": "https://www.bilibili.com/",
-    "query_params": { "search_type": "video", "keyword": "绝区零", "page_size": 30 },
-    "data_path": "data.result",
-    "related_api": "https://api.bilibili.com/x/web-interface/archive/related?aid={aid}",
-    "related_max": 20,
-    "tags_api": "https://api.bilibili.com/x/tag/archive/tags?aid={aid}",
-    "tags_max": 30,
-    "tags_delay": 2.0
-  }
-}
+## 配置
+
+### 配置位置与优先级
+
+| 内容 | 默认位置 | 说明 |
+| --- | --- | --- |
+| 主配置 | `crawler/config/config.yaml` | 关键词规则、模型提供商、过滤阈值、单轮处理上限等 |
+| 初始数据源 | `crawler/config/sources.yaml` | 没有运行时来源文件时使用 |
+| 运行时数据源 | `crawler/data/sources.json` | 优先于 YAML；页面添加、删除来源及保存热度筛选时写入 |
+| 运行时主题词 | `crawler/data/topics.json` | 存在时覆盖主配置中的主题词列表 |
+| 运行时设置 | `crawler/data/settings.json` | 保存全局采集间隔 |
+| 通知渠道 | `crawler/config/notifications.yaml` | 渠道开关和凭据引用；主配置中显式提供的渠道优先 |
+| 本机环境变量 | `crawler/.env` | 模型及通知凭据等；系统环境变量优先 |
+
+页面中的来源、主题词和全局间隔更改可在运行中生效。修改环境变量或主 YAML 配置后，应重启后端。
+
+### 环境变量
+
+按需在 `crawler/.env` 中填写。仅在本机试用且不启用模型时，可以使用下列空配置：
+
+```dotenv
+APP_ENV=development
+API_TOKEN=
+DEEPSEEK_API_KEY=
+VOLCENGINE_API_KEY=
 ```
 
-## 🖥️ 前端页面
+| 变量 | 用途 |
+| --- | --- |
+| `DEEPSEEK_API_KEY` | 启用 DeepSeek；具体模型和地址在主配置中设置 |
+| `VOLCENGINE_API_KEY` | 启用豆包；需使用账号可访问的模型配置 |
+| `API_TOKEN` | 服务访问令牌；生产环境必填 |
+| `APP_ENV` | 设为 `production` 时启用生产访问要求 |
+| `CORS_ORIGINS` | 允许跨域访问的来源，以逗号分隔；默认包含本地开发地址 |
+| `CRAWLER_DATA_DIR` | 覆盖数据库与运行时数据目录，建议填写绝对路径 |
+| `CRAWLER_START_PAUSED=1` | 启动调度器但暂停自动任务，适合检查配置或预览 |
+| `CRAWLER_SKIP_DOTENV=1` | 跳过本机 `.env` 文件，适合隔离验证 |
 
-| 路由 | 功能 |
-|------|------|
-| `/` | 仪表盘：搜索、统计、最近收录、爬虫开关 |
-| `/articles` | 文章列表：分页、按来源/分类/主题筛选 |
-| `/articles/:id` | 文章详情 |
-| `/sources` | 数据源管理（增删） |
-| `/topics` | 主题词管理（增删，热更新） |
-| `/settings` | 设置：全局爬取间隔（分钟） |
+不填写模型密钥时，仅使用规则筛选。填写 `API_TOKEN` 后，在前端“设置 → 访问令牌”中输入相同值；新输入的令牌只保留在当前浏览器会话中。
 
-## 🔌 API 接口
+通知需同时核对渠道开关与实际凭据。请按 [通知配置](crawler/config/notifications.yaml) 中的变量名设置，勿直接使用 `.env.example` 中的占位符。
 
-| 方法 | 路径 | 说明 |
-|------|------|------|
-| GET | `/api/v1/articles` | 文章列表（分页/筛选） |
-| GET | `/api/v1/articles/search?q=` | 全文搜索 |
-| GET | `/api/v1/articles/{id}` | 文章详情 |
-| DELETE | `/api/v1/articles/{id}` | 删除文章 |
-| POST | `/api/v1/articles/batch-delete` | 批量删除 |
-| GET | `/api/v1/articles/topics` | 主题分组（拼音首字母索引） |
-| GET / POST / DELETE | `/api/v1/sources` | 数据源管理 |
-| GET | `/api/v1/stats` | 系统统计 |
-| POST | `/api/v1/crawl/run` | 手动触发抓取 |
-| GET / POST | `/api/v1/scheduler/status` `/toggle` | 调度器控制 |
-| GET / POST / DELETE | `/api/v1/topics` | 主题词管理 |
-| GET / PUT | `/api/v1/settings/crawl-interval` | 全局爬取间隔 |
+### 数据源类型
 
-## 🧠 B 站视频增强抓取
+| 类型 | 适用内容 | 额外配置 |
+| --- | --- | --- |
+| `rss` | RSS / Atom 订阅 | 订阅 URL |
+| `web` | 静态 HTML 页面 | 根据站点结构配置 CSS 选择器 |
+| `api` | JSON 接口 | 查询参数、数据路径，按需配置详情和扩展接口 |
+| `dynamic` | 需要 JavaScript 渲染的页面 | 开发环境需浏览器运行时；生产环境默认禁用 |
 
-针对 B 站特有的三个增强能力：
+下面是 B 站 API 来源的配置示例，可参照加入 `sources.yaml` 的 `sources` 列表。运行时已有 `sources.json` 时，应修改实际生效的来源配置。
 
-1. **标签兜底筛选**：视频标题不含主题词时，调用 `x/tag/archive/tags` 获取完整标签，标签命中主题词即**与标题命中同等通过**；两者皆无则丢弃。接口调用有**每源每轮预算上限**，防触发风控。
-2. **相关推荐递归扩展**：对命中主题词的视频，调用 `x/web-interface/archive/related` 抓取其相关推荐，再按标题/标签筛出更多符合条件的视频，大幅提升命中量。
-3. **统一 URL 去重**：以 `av{aid}` 格式规范化链接，保证列表页与相关推荐、不同父视频之间精确去重，不重复入库。
+```yaml
+- name: "b站_示例主题"
+  type: api
+  url: "https://api.bilibili.com/x/web-interface/search/type"
+  schedule: "*/10 * * * *"
+  category: "视频"
+  enabled: true
+  api_params:
+    warmup_url: "https://www.bilibili.com/"
+    query_params:
+      search_type: video
+      keyword: "示例主题"
+      page_size: 30
+    data_path: "data.result"
+    related_api: "https://api.bilibili.com/x/web-interface/archive/related?aid={aid}"
+    related_parents_max: 5
+    related_articles_max: 20
+    related_delay: 2.0
+    tags_api: "https://api.bilibili.com/x/tag/archive/tags?aid={aid}"
+    tags_max: 30
+    tags_delay: 2.0
+```
 
-## 📦 云服务器部署
+标签查询有每源每轮预算，相关推荐只扩展一层。热度筛选仅作用于接口返回的指标；例如搜索接口缺少投币数时，该指标无法用于筛除该条视频。
 
-内置一键部署方案（Ubuntu + nginx + systemd），详见 [`deploy/README.md`](deploy/README.md)：
+## 采集与处理流程
+
+```text
+定时任务 / 手动触发
+        ↓
+获取与解析来源内容
+        ↓
+URL 去重、关键词 / 主题规则、热度筛选
+        ↓
+按配置补充标签与相关推荐
+        ↓
+候选内容持久化为待处理记录
+        ↓
+按单轮上限执行相关性评分与摘要检查
+        ↓
+可阅读内容 / 相关性排除 / 失败待重试
+        ↓
+搜索、阅读管理，以及按配置推送
+```
+
+- **去重与首次收录时间**：恢复 URL 集合不依赖指纹是否存在；重复采集不改写首次收录时间。文本可使用 SimHash 近似去重，视频使用 URL 去重，避免相似简介造成误判。
+- **限量处理**：`filter.max_articles_per_run` 控制单个来源每轮的处理数量，超出部分留在持久化队列中。
+- **有限重试**：临时处理异常或摘要生成失败后，最早 5 分钟后在后续轮次重试，自动处理最多尝试 3 次。模型判定不相关与临时服务失败分别记录。
+- **手动重新处理**：在“待处理与失败”视图或详情中检查内容。点击“重新处理”会重新排队，等待下一轮任务，并非立即完成。
+- **轮次状态**：检查完成但没有新增也属于成功；部分处理异常记录为 `partial`，抓取或处理失败记录为 `failed`。进程重启时，上次未完成的任务会被标记为中断。
+
+### 摘要状态
+
+| 状态 | 含义与后续操作 |
+| --- | --- |
+| `ready` | 已通过当前摘要质量检查；仍需以原始来源为准 |
+| `insufficient` | 来源文字不足，跳过生成 |
+| `unavailable` | 未配置模型服务；配置后可手动重新处理 |
+| `invalid` | 模型回复未通过质量检查，隐藏该摘要，可手动重新处理 |
+| `failed` | 生成暂时失败，按重试规则处理；达到上限后需手动重新排队 |
+| `pending` | 尚待处理；结合处理状态查看是否存在评分失败或重试积压 |
+
+旧数据中未通过检查的摘要不会被直接删除，但不再作为有效摘要展示。质量检查是规则校验，不等同于事实核验。
+
+## 页面与接口
+
+| 页面 | 用途 |
+| --- | --- |
+| `/` | 搜索、最近收录、来源健康状态、刷新与采集控制 |
+| `/articles` | 组合筛选；全部、未读、收藏、稍后读、不感兴趣及待处理视图 |
+| `/articles/:id` | 来源内容、摘要状态、原文入口及阅读管理 |
+| `/sources` | 来源列表与添加、删除 |
+| `/sources/:name/settings` | B 站来源的热度区间筛选 |
+| `/topics` | 主题词管理 |
+| `/settings` | 访问令牌与全局采集间隔 |
+
+后端启动后，可在 [交互式 API 文档](http://127.0.0.1:8001/docs) 中查看完整参数。主要接口如下：
+
+| 方法 | 路径 | 用途 |
+| --- | --- | --- |
+| `GET` | `/healthz` | 无需令牌的基础存活检查，不代表采集成功 |
+| `GET` | `/api/v1/articles` | 分页列表与筛选 |
+| `GET` | `/api/v1/articles/search` | 全文搜索，支持 `source`、`topic`、`view` 组合条件 |
+| `GET` | `/api/v1/articles/{id}` | 内容详情 |
+| `PUT` | `/api/v1/articles/{id}/preferences` | 更新已读、收藏、稍后读或不感兴趣状态 |
+| `POST` | `/api/v1/articles/{id}/retry` | 重新加入处理队列 |
+| `GET` | `/api/v1/stats`、`/api/v1/health` | 收录统计与采集健康信息 |
+| `POST` | `/api/v1/crawl/run` | 后台启动一轮抓取 |
+| `GET` / `POST` | `/api/v1/scheduler/status`、`/api/v1/scheduler/toggle` | 查询、暂停或恢复调度器 |
+
+数据源、主题词、采集间隔及删除接口详见 API 文档。配置令牌后，业务接口使用 `Authorization: Bearer <API_TOKEN>` 鉴权。
+
+## 命令行
+
+以下命令在 `crawler/` 目录、已安装依赖的 Python 环境中执行。查询类命令应在数据库完成首次初始化后使用。
 
 ```bash
-# 本地打包
-bash deploy/build_package.sh          # 生成 deploy.tar.gz
-
-# 服务器上执行（需 root）
-sudo bash deploy.sh                   # 装依赖 + 配 nginx + 注册开机自启
+python -m crawler --help
+python -m crawler list sources
+python -m crawler search "AI Agent"
+python -m crawler list articles --limit 20
+python -m crawler metrics
+python -m crawler digest
 ```
 
-- 前端静态文件由 nginx 托管，`/api/` 反向代理到后端
-- systemd 守护：崩溃自动重启、开机自启
-- 3 个 B 站 API 源常驻运行，单进程内存占用 ~200MB
+独立执行单个来源时，可使用 `python -m crawler crawl --source "36kr_ai"`；API 正在运行时，优先通过页面触发，避免启动独立抓取进程。
 
-## 📁 目录结构
+`digest` 默认只列出近期内容供预览；`digest --send` 才会构建并向已启用的通知渠道发送日报。
 
-```
-├── crawler/                    # 🐍 爬虫后端
-│   ├── crawler/
-│   │   ├── fetcher/            #   数据获取 (RSS/Web/Dynamic/API)
-│   │   ├── filter/             #   关键词过滤 + LLM 评分 + 去重
-│   │   ├── scheduler/          #   定时调度 (APScheduler)
-│   │   ├── api/                #   FastAPI 接口
-│   │   ├── storage/            #   SQLite 数据层 (FTS5)
-│   │   └── llm/                #   DeepSeek / 豆包客户端
-│   ├── config/                 #   ⚙️ 配置文件
-│   └── data/                   #   💾 运行时数据 (gitignore)
-├── frontend/                   # 🎨 Vue 3 前端
-│   └── src/
-│       ├── views/              #   页面组件
-│       └── api/                #   API 封装
-└── deploy/                     # 📦 云服务器部署包
+## 数据与备份
+
+默认数据目录为 `crawler/data/`，可用 `CRAWLER_DATA_DIR` 覆盖。
+
+```text
+crawler/data/
+├── crawler.db       # 内容、阅读偏好、日报关联与抓取轮次
+├── sources.json     # 运行时来源
+├── topics.json      # 运行时主题词
+├── settings.json    # 全局采集间隔
+├── scheduler.lock   # API 调度器进程锁
+└── logs/            # 日志目录
 ```
 
-## 🔑 环境变量
+升级时采用追加字段迁移，保留已有资讯；删除资讯会同步移除日报关联，保留日报记录本身。
 
-| 变量 | 必填 | 说明 |
-|------|------|------|
-| `DEEPSEEK_API_KEY` | 否 | DeepSeek API Key（LLM 过滤，未配则跳过） |
-| `VOLCENGINE_API_KEY` | 否 | 豆包（火山引擎）API Key |
-| `API_TOKEN` | 否 | 后端访问令牌（开发环境留空时仅允许本地回环访问；生产环境必填） |
+升级前备份数据库和运行时 JSON 配置，模型及通知凭据另行妥善保存。最简单的备份方式是停止后端后复制数据目录；运行中备份请使用 SQLite backup 接口，不要只复制处于 WAL 模式的数据库主文件。
 
-## ❓ 常见问题
+运行时数据、`.env`、日志及虚拟环境都不应提交到 Git；在仓库内创建虚拟环境时，请确认其目录已被忽略。
 
-**Q：爬虫抓不到 B 站内容 / 日志出现 -412？**
-A：`-412` 是 B 站风控。适当调大 `request_delay`、`tags_delay`、`related_delay`（单位秒），或减少源的数量。
+## 部署
 
-**Q：DeepSeek API Key 填在哪里？**
-A：复制 `crawler/.env.example` 为 `crawler/.env`，在 `DEEPSEEK_API_KEY=` 后填入你的 key 并保存。`.env` 已被 `.gitignore` 排除，**不会提交到仓库**，密钥安全；填好后重启后端生效。
-
-**Q：需要配置 LLM 吗？**
-A：不需要。未配置 API Key 时自动跳过 LLM 过滤，仅用关键词预筛，抓取功能完全正常。
-
-**Q：数据存在哪里？**
-A：SQLite 单文件 `crawler/data/crawler.db`，含 FTS5 全文索引，零配置、易备份迁移。
-
-## 📄 License
-
-[MIT](LICENSE)
-
-
-## 可靠性与阅读管理（2026-11）
-
-- 候选内容先持久化，再按单轮上限处理。剩余内容不会因提前去重而丢失；临时失败间隔 5 分钟、最多自动尝试 3 次，可从详情手动重新排队。
-- URL 去重与指纹分别恢复；重复采集不修改首次收录时间。视频使用 URL 去重，避免通用简介导致误判。
-- 摘要分为 ready / insufficient / unavailable / invalid / failed / pending；历史无效摘要保留原值供排查，但不作为有效摘要展示。
-- 已读、收藏、稍后读及不感兴趣保存于 SQLite；全文搜索支持来源、主题和阅读视图组合筛选。
-- 首页显示每个来源的最近轮次、最近成功、过滤计数、积压、重试上限，并每 30 秒刷新。
-- API 使用数据目录锁保证单个调度器；启动时将上次未完成任务标记为中断。仍需单个 worker，未引入分布式任务系统。
-- 升级为追加字段迁移，不删除既有资讯。首次升级前请备份 `crawler/data/`；部署脚本保留配置，并在覆盖代码前备份运行时数据。
-
-后端安装使用锁文件：
+提供面向 Ubuntu 的 nginx + systemd 部署脚本。先构建前端，再从项目根目录使用 Bash 打包；Windows 可使用 Git Bash：
 
 ```bash
+cd frontend
+npm ci
+npm run build
+cd ..
+bash deploy/build_package.sh
+```
+
+生成 `deploy/deploy.tar.gz`。上传至服务器、解压并执行部署脚本的步骤见 [部署手册](deploy/README.md)。
+
+部署脚本会安装锁定依赖、保留已有环境文件、覆盖代码前备份运行时数据，并注册 systemd 服务。首次安装会生成 API 令牌。
+
+**生产访问要求：**
+
+- 设置 `APP_ENV=production` 与非空 `API_TOKEN`。
+- 配置域名、证书及 HTTPS。仓库提供的 nginx 模板只监听 HTTP，部署脚本不会自动完成 TLS 配置；公网明文 API 请求会被拒绝。
+- 仅信任 nginx 所在 loopback 地址的代理头，后端绑定 `127.0.0.1`。将令牌填入前端设置页后访问业务接口。
+- 使用单个 API worker，并按实际业务需求配置和检查通知渠道。
+
+RSS、静态网页和 API 采集使用公网请求校验：只允许 HTTP/HTTPS 的 80/443 端口，校验跳转和 DNS 结果，并连接到已检查的 IP；响应内容上限为 10MB。受保护的 HTTP 采集不支持转发代理。
+
+生产环境禁用未隔离的动态网页抓取。若需要动态浏览器或代理采集，应先设计独立、隔离的执行环境。
+
+## 开发与验证
+
+```bash
+# 后端：从项目根目录执行
 cd crawler
-pip install -r requirements.lock
 python -m unittest discover -s tests -v
 ```
 
-GitHub Actions 在 Windows / Linux 上执行离线回归测试与前端构建。需要更新依赖时先修改 `requirements.txt`，再用 `uv pip compile crawler/requirements.txt --universal --python-version 3.12 --output-file crawler/requirements.lock` 重新生成锁文件并验证。
+```bash
+# 前端：另开终端，从项目根目录执行
+cd frontend
+npm ci
+npm run build
+```
 
-### 生产访问边界
+离线回归覆盖迁移、去重、积压保留、失败重试、关联删除、组合筛选、阅读状态、配置原子写入、调度器锁和网络访问限制。测试使用独立数据目录及内存数据库，不需要真实模型或通知凭据。
 
-`APP_ENV=production` 强制配置 `API_TOKEN`，并拒绝公网明文 HTTP API 请求。nginx 必须终止 HTTPS，并向后端传递真实来源和协议；仅信任 loopback 的代理头。首次安装自动生成令牌，用户从服务器环境文件复制至前端设置页，不应将令牌提交到仓库。
+[GitHub Actions](https://github.com/chujieHong/ai-news-crawler/actions/workflows/ci.yml) 在 Windows / Linux 上执行后端回归测试与前端构建。CI 不验证第三方站点的实时可用性。
 
-HTTP 抓取只允许公网 HTTP/HTTPS 的 80/443 端口；每次跳转和 DNS 结果检查，实际套接字连接到已检查的 IP，响应最大 10MB。受保护抓取不支持转发代理；生产环境默认禁用没有独立网络隔离的 Playwright 动态抓取。需要这些高级能力时，应先部署隔离的抓取执行环境，不应直接放开网络限制。
+后端使用 `requirements.txt` 声明直接依赖，`requirements.lock` 锁定传递依赖。更新依赖后，从项目根目录重新生成锁文件并验证：
 
-测试和预览可以设置 `CRAWLER_DATA_DIR` 指向独立数据目录、`CRAWLER_SKIP_DOTENV=1` 跳过本机密钥、`CRAWLER_START_PAUSED=1` 暂停自动任务。不要对真实库运行删除或故障注入测试。
+```bash
+uv pip compile crawler/requirements.txt --universal --python-version 3.12 --output-file crawler/requirements.lock
+```
+
+前端使用 `package-lock.json`，日常安装优先使用 `npm ci`。
+
+### 代码结构
+
+```text
+crawler/
+├── crawler/
+│   ├── api/                # REST API 与访问控制
+│   ├── fetcher/            # 来源适配与网络访问校验
+│   ├── parser/             # 内容解析
+│   ├── filter/             # 规则、相关性与去重
+│   ├── scheduler/          # 调度、处理队列与进程锁
+│   ├── storage/            # 模型、SQLite 迁移与数据访问
+│   ├── aggregator/         # 摘要与日报
+│   ├── notifier/           # 通知渠道
+│   ├── monitor/            # 轮次指标与错误分类
+│   └── llm/                # 模型客户端与提示词
+├── config/                 # YAML 配置
+└── tests/                  # 离线回归测试
+frontend/src/
+├── views/                  # 页面
+├── components/             # 阅读管理、状态提示与健康面板
+├── api/                    # 接口封装
+└── styles/                 # 页面样式
+.github/workflows/          # CI
+deploy/                     # 打包、nginx 与 systemd 配置
+```
+
+## 常见问题
+
+**页面打不开，或能打开但没有内容？**
+
+确认前后端进程均在运行。直接打开 HTML 文件、只启动前端或关闭开发终端，都不能提供完整服务。先检查 `http://127.0.0.1:8001/healthz`，再查看页面错误提示、后端日志和首页健康信息。
+
+**返回 401 / 403？**
+
+核对服务端 `API_TOKEN` 与前端设置；复制 `.env.example` 后若保留了示例令牌，也会启用鉴权。开发环境不配置令牌时，只允许本机回环访问。
+
+**生产环境返回 426？**
+
+检查是否通过 HTTPS 访问，以及 nginx 是否正确传递来源和协议。HTTP 页面能打开，不代表业务 API 已满足生产访问要求。
+
+**没有新内容，是否说明采集失败？**
+
+不一定。内容可能已重复、被规则过滤或未达到相关性阈值。先看轮次状态与过滤计数，而不是只看新增数量。
+
+**为什么 B 站请求被限制或出现 `-412`？**
+
+这通常是上游平台的访问限制。减少来源或扩展量、增加间隔，并遵守来源站点的访问规则；系统的限流配置不能保证请求一定成功。
+
+## 已知限制
+
+- 当前面向个人自托管。访问令牌是服务级控制，阅读偏好不按用户隔离。
+- 调度器与 API 共用进程，没有分布式任务队列或多 worker 扩展能力。
+- 视频没有字幕提取或语音识别；采集到的内容与热度字段受上游接口限制。
+- AI 评分、摘要规则和关键词筛选都可能误判，需要结合原始来源判断。
+- 目前没有语义推荐、内容导出或完整的趋势图表；健康面板主要用于检查执行结果。
+
+## 许可证
+
+[MIT](LICENSE)
