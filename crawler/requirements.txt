@@ -21,6 +21,8 @@ python-dotenv>=1.0.0
 
 # === Storage ===
 pydantic>=2.13.0
+pymysql>=1.1.0
+cryptography>=42.0.0
 
 # === Dynamic Rendering (Playwright for JS-heavy pages) ===
 playwright>=1.48.0

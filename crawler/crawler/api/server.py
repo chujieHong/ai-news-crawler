@@ -306,19 +306,7 @@ async def update_source_filter(name: str, request: Request):
 @app.get("/api/v1/stats", dependencies=[Depends(verify_token)])
 def get_stats(repo: ArticleRepository = Depends(get_repo)):
     """获取统计信息。"""
-    total = repo.conn.execute("SELECT COUNT(*) FROM articles").fetchone()[0]
-    today = repo.conn.execute(
-        "SELECT COUNT(*) FROM articles WHERE date(fetched_at, 'localtime') = date('now', 'localtime')"
-    ).fetchone()[0]
-    sources = repo.conn.execute(
-        "SELECT source, COUNT(*) as cnt FROM articles GROUP BY source ORDER BY cnt DESC"
-    ).fetchall()
-
-    return {
-        "total_articles": total,
-        "today_articles": today,
-        "sources": [{"name": s["source"], "count": s["cnt"]} for s in sources],
-    }
+    return repo.get_stats()
 
 
 # 手动抓取互斥锁：防止连点并发重复抓取

@@ -25,7 +25,18 @@ NOTIFICATIONS_FILE = CONFIG_DIR / "notifications.yaml"
 
 # 数据目录
 DATA_DIR = PROJECT_ROOT / "data"
-DATABASE_PATH = DATA_DIR / "crawler.db"
+DATABASE_PATH = DATA_DIR / "crawler.db"  # 保留兼容旧路径引用
+
+# MySQL 连接配置（从环境变量 / .env 读取）
+import os
+MYSQL_CONFIG = {
+    "host": os.getenv("MYSQL_HOST", "127.0.0.1"),
+    "port": int(os.getenv("MYSQL_PORT", "3306")),
+    "user": os.getenv("MYSQL_USER", "root"),
+    "password": os.getenv("MYSQL_PASSWORD", "123456"),
+    "database": os.getenv("MYSQL_DATABASE", "ai_news"),
+    "charset": "utf8mb4",
+}
 STATE_FILE = DATA_DIR / "state.json"
 TOPICS_FILE = DATA_DIR / "topics.json"
 SOURCES_RUNTIME_FILE = DATA_DIR / "sources.json"
