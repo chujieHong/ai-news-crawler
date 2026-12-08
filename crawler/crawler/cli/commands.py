@@ -127,16 +127,15 @@ def status():
     """查看系统状态"""
 
     conn = get_connection()
-    total = conn.execute("SELECT COUNT(*) FROM articles").fetchone()[0]
-    today = conn.execute(
-        "SELECT COUNT(*) FROM articles WHERE date(fetched_at, 'localtime') = date('now', 'localtime')"
-    ).fetchone()[0]
-    unprocessed = conn.execute(
-        "SELECT COUNT(*) FROM articles WHERE status = 'new'"
-    ).fetchone()[0]
-    sources_count = conn.execute(
-        "SELECT COUNT(DISTINCT source) FROM articles"
-    ).fetchone()[0]
+    with conn.cursor() as cur:
+        cur.execute("SELECT COUNT(*) AS cnt FROM articles")
+        total = cur.fetchone()["cnt"]
+        cur.execute("SELECT COUNT(*) AS cnt FROM articles WHERE DATE(fetched_at) = CURDATE()")
+        today = cur.fetchone()["cnt"]
+        cur.execute("SELECT COUNT(*) AS cnt FROM articles WHERE status = 'new'")
+        unprocessed = cur.fetchone()["cnt"]
+        cur.execute("SELECT COUNT(DISTINCT source) AS cnt FROM articles")
+        sources_count = cur.fetchone()["cnt"]
     close_connection()
 
     console.print("[bold]系统状态[/bold]\n")
